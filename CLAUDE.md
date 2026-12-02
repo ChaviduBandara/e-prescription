@@ -50,6 +50,8 @@ public/doctor/   doctor screen
 public/pharmacy/ pharmacist screen
 public/shared/   CSS, alert sound
 public/vendor/   signature_pad, socket.io client (served locally)
+deploy/          Windows install/uninstall/backup PowerShell scripts, .env.example (see docs/INSTALL.md)
+scripts/         check-config.js, backup.js (used by deploy/), build helpers
 tests/unit/      node:test
 tests/integration/  node:test with socket.io-client
 tests/e2e/       Playwright specs

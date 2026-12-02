@@ -11,7 +11,8 @@ const { createApiRouter } = require('./src/api');
 const { registerSocketHandlers } = require('./src/socket');
 const { MAX_IMAGE_BYTES } = require('./src/png');
 const { createAuth, loadSecret, pinProblems } = require('./src/auth');
-const { createArchiver, removeStalePartials } = require('./src/archive');
+const { createArchiver, removeStalePartials, prepareArchiveDir } = require('./src/archive');
+const { createHealth } = require('./src/health');
 
 // Builds the app without listening, so tests can use a temp DATA_DIR.
 // `pins`, `authOptions` (e.g. a short lockout) and `archiveOptions` (e.g.
@@ -43,7 +44,11 @@ function createServer({
   const app = express();
 
   app.use(express.static(path.join(__dirname, 'public')));
-  app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
+  const health = createHealth({ db, archiveDir });
+  app.get('/health', (req, res) => {
+    const { httpStatus, body } = health.check();
+    res.status(httpStatus).set('Cache-Control', 'no-store').json(body);
+  });
   app.use('/api', createApiRouter(db, { dataDir, auth, archiver }));
 
   const httpServer = http.createServer(app);
@@ -92,6 +97,7 @@ async function start({ port = config.PORT, ...options } = {}) {
   server.port = server.httpServer.address().port;
   // After a crash: tidy half-written PDFs, then archive sessions that
   // closed without one. SQLite recovers its own WAL when it opens.
+  if (!prepareArchiveDir(server.archiveDir)) console.warn('The archive folder (ARCHIVE_DIR) is missing and could not be created; session PDFs will wait until it exists.');
   for (const name of removeStalePartials(server.archiveDir)) console.log(`removed unfinished archive file ${name}`);
   server.archiver.archivePending();
   return server;

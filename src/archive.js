@@ -399,4 +399,25 @@ function describe(err) {
   return reasons[err.code] || 'the PDF could not be written';
 }
 
-module.exports = { buildSessionPdf, archiveSession, archiveFileName, createArchiver, writeAtomically, removeStalePartials };
+// At startup: creates the archive folder if the folder it lives in exists
+// (e.g. Google Drive's "My Drive"). If that is missing too, Drive is
+// probably not set up, so nothing is created and /health reports it.
+// Returns true if the folder exists afterwards.
+function prepareArchiveDir(archiveDir) {
+  try {
+    if (!fs.existsSync(archiveDir) && fs.statSync(path.dirname(archiveDir)).isDirectory()) fs.mkdirSync(archiveDir);
+    return fs.statSync(archiveDir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  buildSessionPdf,
+  archiveSession,
+  archiveFileName,
+  createArchiver,
+  writeAtomically,
+  removeStalePartials,
+  prepareArchiveDir
+};
