@@ -6,7 +6,8 @@ agreements and hard rules: [`CLAUDE.md`](CLAUDE.md).
 
 ## Setup
 
-Requires Node.js 22 LTS or newer.
+Requires Node.js 22 LTS or newer. **Installing on the pharmacy PC:** follow
+[docs/INSTALL.md](docs/INSTALL.md) (deploy scripts, see "Deployment" below).
 
 ```
 npm install
@@ -29,6 +30,7 @@ or server process is left behind. Use the `doctor` (1024x1366, touch) and
 |---|---|
 | `npm run dev` | Start the server with nodemon on `PORT` (default 3000), in development mode (`nodemon.json` sets `NODE_ENV=development`, which allows the default PINs) |
 | `npm start` | Start the server. Needs `DOCTOR_PIN` and `PHARMACY_PIN` |
+| `node --env-file=.env server.js` | Start the server with the settings in `.env`, as the Windows service does |
 | `npm test` | Unit + integration tests (`node:test`) |
 | `npm run test:e2e` | End-to-end tests (Playwright, Chromium + WebKit) |
 | `npm run test:all` | Everything — must pass before any phase is done |
@@ -52,18 +54,22 @@ default except the PINs, which only have one in development mode:
 
 ```
 server.js        Express + Socket.IO entry point
-src/             config, db, ids, sessions, prescriptions, validation, png (handwriting checks), auth (PIN login), archive (session PDF), pdf-text (Sinhala/Tamil/Latin text in the PDF), socket (events), api (REST)
+src/             config, db, ids, sessions, prescriptions, validation, png (handwriting checks), auth (PIN login), archive (session PDF), pdf-text (Sinhala/Tamil/Latin text in the PDF), health (GET /health), socket (events), api (REST)
 src/fonts/       Noto Sans Sinhala and Noto Sans Tamil for the archive PDF (SIL Open Font License, see src/fonts/README.md)
 public/doctor/   doctor screen (pad.js: handwriting canvas; portrait only, see below)
-public/pharmacy/ pharmacist screen (alerts.js: Start receiving, sound, notice; end-session.js; image-view.js: handwriting loading/error states)
+public/pharmacy/ pharmacist screen (alerts.js: Start receiving, sound, notice; end-session.js; image-view.js: handwriting loading/error states; health-line.js: server status line)
 public/shared/   CSS, client.js helpers, auth.js (PIN screen), alert.wav (regenerate: node scripts/make-alert-sound.js)
 public/vendor/   signature_pad, socket.io client (served locally, regenerated on install)
+deploy/          Windows pharmacy PC: install.ps1, uninstall.ps1, backup.ps1, common.ps1, .env.example
+scripts/         check-config.js (used by install.ps1), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js
+docs/            SPEC.md (requirements), INSTALL.md (installation guide)
 tests/server-process.js  runs `node server.js` as a separate process, to kill it hard and restart it
 tests/e2e/web-server.js, global-teardown.js  the e2e run's server, and its clean-up
 tests/unit/      node:test
 tests/integration/  node:test with socket.io-client
 tests/e2e/       Playwright specs
 data/            database, images, test archive (gitignored)
+logs/            service.log on the pharmacy PC (gitignored)
 ```
 
 ## Handwriting pad: portrait only
@@ -197,3 +203,58 @@ page width, never stretched, always on the same page as its ID).
   (WAL, `synchronous=FULL`) recovers committed prescriptions, the open
   session carries on, logins stay valid, half-written `.partial` PDFs are
   removed, and sessions closed without a PDF are archived.
+
+## Deployment (Windows pharmacy PC)
+
+Step-by-step guide for the clinic: [docs/INSTALL.md](docs/INSTALL.md).
+
+- **Settings** live in `.env` in the app folder (start from
+  `deploy/.env.example`, which explains every setting). The service runs
+  `node --env-file=.env server.js`, so `.env` is read on every start. No
+  quotes around paths: inside double quotes Node turns `\n` into a line
+  break.
+- **`deploy/install.ps1`** (admin, safe to run again): checks Node.js 22+ and
+  NSSM, creates `.env` and asks for the PINs (`-ChangePins` to change them),
+  checks every setting through `scripts/check-config.js` (so it reads `.env`
+  exactly as Node does), stops the service, runs `npm ci --omit=dev`,
+  creates the data, logs and archive folders, limits `.env` to the service
+  account and administrators, adds the firewall rule
+  `e-Prescription-HTTP-In` (TCP `PORT`, **Private** profile only), and
+  installs the `e-prescription` service with NSSM running as the current
+  Windows user (so it can write to that user's Google Drive folder). The
+  service starts at boot, restarts after 5 s if it exits, gets 15 s to shut
+  down gracefully, and logs to `logs/service.log` (rotated at 5 MB). It ends
+  by checking `/health`.
+- **`deploy/uninstall.ps1`** (admin): removes the service and the firewall
+  rule. Keeps the data, PDFs, `.env` and logs.
+- **`deploy/backup.ps1`**: copies the data folder to
+  `ARCHIVE_DIR/backups/data-YYYY-MM-DD_HHMMSS` (`scripts/backup.js`). The
+  database is copied with SQLite's online backup, so it is consistent even
+  while the server runs, and the copy is checked (`integrity_check`). The
+  handwriting PNGs are copied too. The session secret is not copied (it
+  must not leave the PC; after a restore the screens ask for the PIN again).
+- The scripts target Windows PowerShell 5.1 and are ASCII-only;
+  `tests/integration/deploy-scripts.test.js` parses them with PowerShell 5.1
+  and runs the shared helpers.
+
+### GET /health
+
+No login needed; no paths or patient data in the answer. Example:
+
+```json
+{ "status": "ok", "version": "1.0.0", "uptimeSeconds": 5400,
+  "database": { "ok": true }, "archive": { "writable": true } }
+```
+
+- `status` is `ok`, `degraded` (HTTP 200: the archive folder is missing or
+  not writable; prescriptions still flow and PDFs wait) or `error` (HTTP
+  503: the database does not answer).
+- The archive check writes and removes a tiny hidden file in the archive
+  folder. Because that is a Google Drive folder, a good result is reused for
+  5 minutes and a bad one for 30 seconds.
+- At startup the server creates the archive folder if the folder it lives
+  in exists (e.g. `My Drive`), but never creates `My Drive` itself, so a
+  missing Drive set-up shows as `degraded`.
+- The pharmacy screen shows it as a status line at the bottom
+  (`public/pharmacy/health-line.js`), checked on load, on reconnect and every
+  minute; it turns yellow with what to do when something is wrong.

@@ -167,3 +167,11 @@ body:has(.viewer[open]) { overflow: hidden; }
   font-weight: 700;
   text-align: center;
 }
+
+/* Server status line (health-line.js): quiet unless something is wrong.
+   Fixed to the bottom of the window, so a warning shows even with a long
+   queue; the body's bottom padding keeps it off the last card. */
+body { padding-bottom: 3rem; }
+.health-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 0.4rem 1.25rem; background: var(--bg); border-top: 1px solid var(--border); text-align: center; }
+.health-line { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.health-line--problem { display: inline-block; padding: 0.35rem 0.75rem; border-radius: 8px; background: var(--warn-bg); color: #7a4f00; font-weight: 700; }
