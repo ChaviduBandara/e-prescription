@@ -7,7 +7,7 @@ agreements and hard rules: [`CLAUDE.md`](CLAUDE.md).
 ## Setup
 
 Requires Node.js 22 LTS or newer. **Installing on the pharmacy PC:** follow
-[docs/INSTALL.md](docs/INSTALL.md) (deploy scripts, see "Deployment" below).
+[docs/INSTALL.md](docs/INSTALL.md) (deploy scripts, see "Deployment as a Windows service" below; the desktop app is described under "Desktop app").
 
 ```
 npm install
@@ -31,8 +31,10 @@ or server process is left behind. Use the `doctor` (1024x1366, touch) and
 | `npm run dev` | Start the server with nodemon on `PORT` (default 3000), in development mode (`nodemon.json` sets `NODE_ENV=development`, which allows the default PINs) |
 | `npm start` | Start the server. Needs `DOCTOR_PIN` and `PHARMACY_PIN` |
 | `node --env-file=.env server.js` | Start the server with the settings in `.env`, as the Windows service does |
+| `npm run dist` | Build the Windows installer `dist\e-Prescription-Setup-<version>.exe`, then check the package (`scripts/check-package.js`) |
+| `npm run app` | Start the desktop app (Electron): the server inside the app, the pharmacy screen in its window, a tray icon. Uses your real `%APPDATA%\e-Prescription` folder |
 | `npm test` | Unit + integration tests (`node:test`) |
-| `npm run test:e2e` | End-to-end tests (Playwright, Chromium + WebKit) |
+| `npm run test:e2e` | End-to-end tests (Playwright, Chromium + WebKit) and the desktop app tests (Playwright `electron` project) |
 | `npm run test:all` | Everything — must pass before any phase is done |
 
 ## Configuration
@@ -57,17 +59,20 @@ server.js        Express + Socket.IO entry point
 src/             config, db, ids, sessions, prescriptions, validation, png (handwriting checks), auth (PIN login), archive (session PDF), pdf-text (Sinhala/Tamil/Latin text in the PDF), health (GET /health), socket (events), api (REST)
 src/fonts/       Noto Sans Sinhala and Noto Sans Tamil for the archive PDF (SIL Open Font License, see src/fonts/README.md)
 public/doctor/   doctor screen (pad.js: handwriting canvas; portrait only, see below)
-public/pharmacy/ pharmacist screen (alerts.js: Start receiving, sound, notice; end-session.js; image-view.js: handwriting loading/error states; health-line.js: server status line)
+public/pharmacy/ pharmacist screen (alerts.js: Start receiving, sound, notice; end-session.js; image-view.js: handwriting loading/error states; health-line.js: server status line; presence.js: doctor presence and the address-changed warning)
 public/shared/   CSS, client.js helpers, auth.js (PIN screen), alert.wav (regenerate: node scripts/make-alert-sound.js)
 public/vendor/   signature_pad, socket.io client (served locally, regenerated on install)
-deploy/          Windows pharmacy PC: install.ps1, uninstall.ps1, backup.ps1, common.ps1, .env.example
-scripts/         check-config.js (used by install.ps1), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js
+electron/        desktop app (main.js: tray, windows, IPC; server-host.js runs server.js inside the app; settings.js; security.js; power.js; network.js and qr.js: the iPad address and QR code; backups.js; migrate-data.js; ui/: setup, Settings, connect and error pages; assets/: icons, regenerate with node scripts/make-icons.js)
+build/           installer.nsh (installer firewall rule)
+deploy/          Windows service install (the alternative to the desktop app): install.ps1, uninstall.ps1, backup.ps1, common.ps1, .env.example
+scripts/         check-config.js (used by install.ps1 and the desktop app's setup), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js, make-icons.js, check-package.js (after npm run dist)
 docs/            SPEC.md (requirements), INSTALL.md (installation guide)
 tests/server-process.js  runs `node server.js` as a separate process, to kill it hard and restart it
 tests/e2e/web-server.js, global-teardown.js  the e2e run's server, and its clean-up
 tests/unit/      node:test
 tests/integration/  node:test with socket.io-client
 tests/e2e/       Playwright specs
+tests/electron/  Playwright specs for the desktop app (each in a temp user-data folder on a free port)
 data/            database, images, test archive (gitignored)
 logs/            service.log on the pharmacy PC (gitignored)
 ```
@@ -204,7 +209,91 @@ page width, never stretched, always on the same page as its ID).
   session carries on, logins stay valid, half-written `.partial` PDFs are
   removed, and sessions closed without a PDF are archived.
 
-## Deployment (Windows pharmacy PC)
+## Desktop app (Electron)
+
+`electron/` packages the pharmacy side as a Windows desktop app, the main
+way to install (guide: [docs/INSTALL.md](docs/INSTALL.md) part A). It reuses
+everything: `server.js` runs inside the app's main process
+(`electron/server-host.js` calls `start()`), and the window shows the same
+`/pharmacy/` page from `http://localhost:<port>`. Nothing in `public/` is
+duplicated.
+
+- **Files**, never in the install folder, so reinstalling or updating never
+  touches prescriptions:
+  - `%APPDATA%\e-Prescription\settings.json`: clinic name, archive folder,
+    port, the address the iPad last connected through, and both PINs
+    **encrypted with Electron safeStorage / Windows DPAPI**.
+  - `%LOCALAPPDATA%\e-Prescription\`: `data\` (database, handwriting images,
+    session-secret), `logs\app.log` (rotated at 5 MB) and
+    `backup-state.json`. Local, not roaming, because a roaming profile can
+    copy a live SQLite database at sign-out. A `data\` folder left in
+    `%APPDATA%` by an earlier version is moved once at startup, before the
+    server opens it (`electron/migrate-data.js`: copy, compare every file's
+    size and SHA-256, rename into place, and only then remove the old
+    folder; on any failure the old folder stays as it was).
+- **First run:** a setup window asks for both PINs (each twice, hidden), the
+  clinic name and the archive folder (suggests `My Drive\e-Prescription`
+  when Google Drive's folder exists). It uses the same checks as
+  `scripts/check-config.js` and `pinProblems`. Its last step opens the QR
+  code window.
+- **Tray:** closing the window only hides it; the server keeps running. Tray
+  menu: Open, Connect doctor's iPad, Settings, Back up now, Quit. Quit warns
+  that the iPad cannot send until the app is started again, then shuts the
+  server down cleanly (connections, any PDF being written, the database).
+  While a clinic session is open the app keeps Windows from sleeping. The
+  installed app starts at Windows sign-in.
+- **Connect doctor's iPad** (`electron/ui/connect.*`, `electron/qr.js`,
+  `electron/network.js`): a QR code of `http://<this PC>:<port>/doctor/`
+  with the same URL as text and the Add to Home Screen steps. The QR code
+  holds the URL only, never a PIN or login. It hides after 2 minutes or as
+  soon as a doctor screen connects. Addresses come from
+  `os.networkInterfaces()`, skipping virtual adapters (Hyper-V, WSL, VPNs,
+  VirtualBox, VMware, Docker) and link-local addresses, private LAN ranges
+  first; with more than one left the pharmacist picks. The address a doctor
+  screen actually used (its `Host` header) is remembered in settings.
+  `.local` names (mDNS) are not used: Windows' own mDNS answers for the PC
+  name with every adapter's address, virtual ones included, so an iPad could
+  get an unreachable one, and it could not be tested from another device.
+- **Doctor presence:** the server tells pharmacy screens
+  `presence:doctor { connected }` (`public/pharmacy/presence.js`: "Doctor's
+  iPad connected / not connected"; this works in the service install too).
+  In the desktop app, when this PC no longer has the address the iPad
+  connected through, pharmacy screens get `desktop:status { addressChanged }`
+  and show "This PC's address changed. The doctor's iPad must reconnect"
+  with a button that opens the QR code (`desktop:open-connect`).
+- **Backups** (`electron/backups.js`): after every End Session and with Back
+  up now, using `scripts/backup.js` into `<archive folder>\backups`. The
+  newest 30 `data-YYYY-MM-DD_HHMMSS` folders are kept; nothing else there is
+  ever removed. Settings shows the last backup time (or failure). A missing
+  archive folder fails the backup; it is never created there.
+- **Settings** opens only with the pharmacy PIN. A new PIN replaces the
+  login secret and restarts the server, so every screen (iPad included)
+  must log in again: the lost-tablet procedure.
+- **One server only:** a second launch focuses the first window and exits.
+  If the port is taken (for example by the Windows service below) the app
+  starts no server and says which one to stop.
+- **Security:** windows run with `contextIsolation`, `sandbox` and no Node.js;
+  they may only load this app's localhost server or its own `electron/ui/`
+  pages; new windows and permission requests are refused. The pharmacy
+  window has no preload; the app's own pages get only the calls in
+  `electron/preload-ui.js`.
+- **Installer:** `npm run dist` builds `dist\e-Prescription-Setup-<version>.exe`
+  (electron-builder, NSIS, x64), then `scripts/check-package.js` checks the
+  package holds exactly the production dependencies (no dev tools), the
+  app's files, fonts, vendor libraries and alert sound, and the native
+  SQLite module. better-sqlite3 needs no rebuild for Electron: its prebuilt
+  binary uses Node-API, which works in both Node and Electron. The
+  installer runs as administrator to add the firewall rule `e-Prescription`
+  (the app's exe, TCP 3000, **Private** profile only;
+  `build/installer.nsh`); the uninstaller removes it and never deletes the
+  user-data folders. No code-signing certificate yet: Windows SmartScreen
+  shows "Windows protected your PC" once (More info → Run anyway).
+- **Tests** (`tests/electron/`) set `E_PRESCRIPTION_USER_DATA`,
+  `E_PRESCRIPTION_LOCAL_DATA`, `E_PRESCRIPTION_PORT` and
+  `E_PRESCRIPTION_TEST=1` (test hooks: fake network adapters, a short QR
+  time-out), so they never touch the real `%APPDATA%` or `%LOCALAPPDATA%`.
+
+## Deployment as a Windows service (alternative)
 
 Step-by-step guide for the clinic: [docs/INSTALL.md](docs/INSTALL.md).
 

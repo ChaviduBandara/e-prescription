@@ -16,6 +16,7 @@
     <span id="session-label" class="session-label"></span>
     <button id="sound-hint" type="button" class="sound-hint" hidden>Sound is blocked. Click here to turn on alerts.</button>
     <button id="end-session" type="button" class="btn btn--danger" hidden>End Session</button>
+    <span id="doctor-presence" class="presence" role="status" hidden></span>
     <span id="conn" class="conn" role="status">Connecting…</span>
     <!-- Full-width strips under the top bar; they stack. -->
     <div class="topbar__strips">
@@ -25,6 +26,12 @@
       <!-- Shown while a session's PDF could not be written; the server keeps
            retrying and this clears by itself once it succeeds. -->
       <p id="archive-warning" class="archive-warning" role="alert" hidden></p>
+      <!-- Desktop app only: this PC's network address is not the one the
+           doctor's iPad was connected with. -->
+      <p id="address-warning" class="archive-warning" role="alert" hidden>
+        This PC's address changed. The doctor's iPad must reconnect.
+        <button id="address-show-qr" type="button" class="btn btn--secondary btn--strip">Show the QR code</button>
+      </p>
       <!-- Stays until clicked, so a prescription is never missed. Part of the
            sticky header, so it never covers a card. -->
       <div id="notice" class="notice" role="alert" hidden>

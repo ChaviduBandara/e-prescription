@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'" />
+  <title>Connect the doctor's iPad</title>
+  <link rel="stylesheet" href="../../public/shared/style.css" />
+  <link rel="stylesheet" href="ui.css" />
+  <script type="module" src="connect.js"></script>
+</head>
+<body>
+  <main class="ui">
+    <h1>Connect the doctor's iPad</h1>
+    <p id="connect-none" class="error-text" hidden></p>
+
+    <div id="connect-some" hidden>
+      <fieldset id="connect-choice" class="choice" hidden>
+        <legend>This PC has more than one network. Choose the clinic WiFi:</legend>
+        <div id="connect-addresses"></div>
+      </fieldset>
+
+      <div id="connect-qr-box" class="qr-box">
+        <canvas id="connect-qr" class="qr" width="264" height="264" role="img" aria-label="QR code of the doctor screen address"></canvas>
+        <p id="connect-url" class="url"></p>
+      </div>
+      <div id="connect-hidden" class="card qr-hidden" hidden>
+        <p id="connect-hidden-text"></p>
+        <button id="connect-show-again" type="button" class="btn btn--secondary">Show the QR code again</button>
+      </div>
+
+      <ol class="steps">
+        <li>Scan with the iPad camera and open the link in Safari.</li>
+        <li>Tap Share → <strong>Add to Home Screen</strong>.</li>
+        <li>Open the new icon on the home screen.</li>
+        <li>Enter the doctor PIN.</li>
+      </ol>
+      <p class="muted">Add to the home screen first, then log in from the icon.</p>
+    </div>
+
+    <div class="actions">
+      <button id="connect-close" type="button" class="btn btn--primary">Close</button>
+    </div>
+  </main>
+</body>
+</html>

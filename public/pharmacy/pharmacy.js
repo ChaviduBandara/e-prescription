@@ -6,6 +6,7 @@ import { createImageView, retryFailed, forgetAll } from '/pharmacy/image-view.js
 import { setUpStartGate, announce, dismissNotice } from '/pharmacy/alerts.js';
 import { setUpEndSession, closeEndDialog } from '/pharmacy/end-session.js';
 import { startHealthLine } from '/pharmacy/health-line.js';
+import { startPresence } from '/pharmacy/presence.js';
 
 const HIGHLIGHT_MS = 15000;
 const ACK_TIMEOUT_MS = 10000;
@@ -47,6 +48,7 @@ const socket = connectSocket({
 socket.on('connect', retryFailed);
 
 startHealthLine($('health-line'), socket);
+startPresence(socket, { badge: $('doctor-presence'), warning: $('address-warning'), showQr: $('address-show-qr') });
 
 // ---- Archive warning ---------------------------------------------------------
 

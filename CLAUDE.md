@@ -7,6 +7,7 @@ Full requirements: @docs/SPEC.md — read it before planning any phase.
 ## Stack (do not change without asking)
 
 - Node.js LTS, CommonJS, Express, Socket.IO, better-sqlite3, pdfkit
+- Desktop app for the pharmacy PC: Electron (pinned), wrapping the same server and pharmacy screen (`electron/`)
 - Frontend: plain HTML, CSS and JavaScript in `public/`. No framework, no build step.
 - Handwriting: signature_pad, exported as PNG
 - Tests: `node:test` for unit and integration, `@playwright/test` for end-to-end
@@ -30,6 +31,9 @@ Full requirements: @docs/SPEC.md — read it before planning any phase.
 8. The handwriting pad is portrait-only, and its bitmap is never resized while it holds strokes (see `public/doctor/pad.js` and `tests/e2e/pad-rotation.spec.js`).
 9. `signature_pad` stays pinned at 5.1.7; `pad.js` draws the final stroke segment the library leaves out. Do not upgrade it without rerunning `tests/e2e/pad-marks.spec.js` and `tests/e2e/pad-rotation.spec.js`.
 10. Never show a handwritten prescription as an empty or blank image: show a loading or error state until the image has decoded (see `public/pharmacy/image-view.js` and `tests/e2e/pharmacy-image.spec.js`).
+11. In the desktop app, closing the window never stops the server: it hides to the tray. Only Quit (with its warning) or Windows shutting down stops it, and always cleanly (`tests/electron/desktop.spec.js`).
+12. The "Connect doctor's iPad" QR code holds only the doctor-screen URL, never a PIN, login cookie or token (`electron/qr.js`, `tests/electron/connect.spec.js`).
+13. The desktop app stores PINs encrypted with Electron safeStorage (Windows DPAPI), never as plain text, and never sends a PIN back to a page (`electron/settings.js`).
 
 ## How to work
 
@@ -50,10 +54,13 @@ public/doctor/   doctor screen
 public/pharmacy/ pharmacist screen
 public/shared/   CSS, alert sound
 public/vendor/   signature_pad, socket.io client (served locally)
-deploy/          Windows install/uninstall/backup PowerShell scripts, .env.example (see docs/INSTALL.md)
+electron/        desktop app: runs server.js in-process, tray, setup/Settings/QR connect (ui/), PINs encrypted with safeStorage, backups, network address choice
+build/           installer.nsh: the NSIS installer's firewall rule (npm run dist -> dist/)
+deploy/          Windows service install/uninstall/backup PowerShell scripts (alternative to the desktop app), .env.example (see docs/INSTALL.md)
 scripts/         check-config.js, backup.js (used by deploy/), build helpers
 tests/unit/      node:test
 tests/integration/  node:test with socket.io-client
 tests/e2e/       Playwright specs
+tests/electron/  Playwright specs for the desktop app (_electron.launch, temp user-data folder)
 data/            database, images, test archive (gitignored)
 ```

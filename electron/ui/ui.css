@@ -1,0 +1,30 @@
+/* The app's own windows (setup, Settings, connect, error). Builds on
+   public/shared/style.css so they look like the pharmacy screen. */
+.ui { max-width: 560px; margin: 0 auto; padding: 1.25rem 1.25rem 2rem; }
+.ui h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }
+.form { display: grid; gap: 0.9rem; }
+.form fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 0.9rem 0.8rem; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.form fieldset legend { grid-column: 1 / -1; }
+.form legend { font-weight: 700; padding: 0 0.3rem; }
+.form label { display: grid; gap: 0.3rem; font-weight: 600; }
+.form input { font: inherit; padding: 0.55rem 0.7rem; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); width: 100%; box-sizing: border-box; }
+.form input:focus { outline: none; border-color: var(--primary); }
+.folder { display: flex; gap: 0.5rem; }
+.folder input { flex: 1; min-width: 0; }
+.hint { margin: 0; font-size: 0.9rem; }
+.problems { margin: 0; padding: 0.6rem 0.9rem 0.6rem 2rem; background: var(--error-bg); color: var(--error); border-radius: 8px; font-weight: 600; }
+.btn--wide { width: 100%; }
+.actions { display: flex; gap: 0.75rem; justify-content: flex-end; }
+.url { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.4rem 0; user-select: all; word-break: break-all; }
+.steps { padding-left: 1.4rem; line-height: 1.6; }
+.error-text { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 0.9rem 1rem; font-weight: 600; line-height: 1.5; }
+.qr-box { display: grid; justify-items: center; gap: 0.25rem; }
+.qr { width: 264px; height: 264px; image-rendering: pixelated; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.qr-box .url { width: 100%; box-sizing: border-box; text-align: center; }
+.qr-hidden { text-align: center; }
+.qr-hidden p { margin: 0 0 0.75rem; font-weight: 600; }
+.choice { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 0.9rem 0.7rem; margin: 0 0 0.75rem; }
+.choice legend { font-weight: 700; padding: 0 0.3rem; }
+.choice__item { display: block; font-family: var(--mono); padding: 0.2rem 0; }
+.backup-line { margin: 0; font-size: 0.95rem; }
+[hidden] { display: none !important; }

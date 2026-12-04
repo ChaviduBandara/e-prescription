@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'" />
+  <title>e-Prescription setup</title>
+  <link rel="stylesheet" href="../../public/shared/style.css" />
+  <link rel="stylesheet" href="ui.css" />
+  <script type="module" src="setup.js"></script>
+</head>
+<body>
+  <main class="ui">
+    <!-- First-run setup (?mode=setup) -->
+    <section id="setup" hidden>
+      <h1>Set up e-Prescription</h1>
+      <p class="muted">This PC runs the e-Prescription server. Choose two PINs, the clinic name and where session PDFs are saved.</p>
+      <form id="setup-form" class="card form" novalidate>
+        <fieldset>
+          <legend>Doctor PIN (for the iPad)</legend>
+          <label>PIN <input id="setup-doctor-pin" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+          <label>Type it again <input id="setup-doctor-pin-again" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Pharmacy PIN (for this PC)</legend>
+          <label>PIN <input id="setup-pharmacy-pin" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+          <label>Type it again <input id="setup-pharmacy-pin-again" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+        </fieldset>
+        <p class="muted hint">4 to 32 characters each, different from each other. Digits are easiest on the iPad.</p>
+        <label>Clinic name (printed on every session PDF) <input id="setup-clinic-name" type="text" maxlength="100" /></label>
+        <label for="setup-archive-dir">Archive folder for session PDFs (inside Google Drive's "My Drive")</label>
+        <div class="folder">
+          <input id="setup-archive-dir" type="text" spellcheck="false" />
+          <button id="setup-choose" type="button" class="btn btn--secondary">Choose…</button>
+        </div>
+        <ul id="setup-problems" class="problems" role="alert" hidden></ul>
+        <button id="setup-save" type="submit" class="btn btn--primary btn--wide">Save and start</button>
+      </form>
+    </section>
+
+    <!-- Settings (?mode=settings): the pharmacy PIN first -->
+    <section id="unlock" hidden>
+      <h1>Settings</h1>
+      <form id="unlock-form" class="card form" novalidate>
+        <label>Enter the pharmacy PIN to change settings
+          <input id="unlock-pin" type="password" autocomplete="off" inputmode="numeric" maxlength="32" />
+        </label>
+        <p id="unlock-error" class="msg msg--error" role="alert"></p>
+        <button id="unlock-submit" type="submit" class="btn btn--primary btn--wide">Open settings</button>
+      </form>
+    </section>
+
+    <section id="settings" hidden>
+      <h1>Settings</h1>
+      <form id="settings-form" class="card form" novalidate>
+        <label>Clinic name <input id="settings-clinic-name" type="text" maxlength="100" /></label>
+        <label for="settings-archive-dir">Archive folder for session PDFs</label>
+        <div class="folder">
+          <input id="settings-archive-dir" type="text" spellcheck="false" />
+          <button id="settings-choose" type="button" class="btn btn--secondary">Choose…</button>
+        </div>
+        <fieldset>
+          <legend>Change the doctor PIN (leave empty to keep it)</legend>
+          <label>New PIN <input id="settings-doctor-pin" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+          <label>Type it again <input id="settings-doctor-pin-again" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Change the pharmacy PIN (leave empty to keep it)</legend>
+          <label>New PIN <input id="settings-pharmacy-pin" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+          <label>Type it again <input id="settings-pharmacy-pin-again" type="password" autocomplete="off" inputmode="numeric" maxlength="32" /></label>
+        </fieldset>
+        <p id="settings-backup" class="backup-line" role="status"></p>
+        <p class="muted hint">iPad lost or stolen? Change the doctor PIN now. A new PIN logs out every screen, and the server restarts for a few seconds.</p>
+        <ul id="settings-problems" class="problems" role="alert" hidden></ul>
+        <p id="settings-done" class="msg msg--success" role="status"></p>
+        <div class="actions">
+          <button id="settings-connect" type="button" class="btn btn--secondary">Connect doctor's iPad</button>
+          <button id="settings-close" type="button" class="btn btn--secondary">Close</button>
+          <button id="settings-save" type="submit" class="btn btn--primary">Save</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

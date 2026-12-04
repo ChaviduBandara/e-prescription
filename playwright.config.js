@@ -40,7 +40,10 @@ module.exports = defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } }
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // The desktop app (electron/): launches the real app, each test in its
+    // own temp user-data folder and port (tests/electron/fixtures.js).
+    { name: 'electron', testDir: './tests/electron', timeout: 60_000 }
   ],
   webServer: {
     command: 'node tests/e2e/web-server.js',

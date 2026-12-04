@@ -51,6 +51,9 @@ async function openPharmacy(pharmacy) {
 
 // Starts a session from the doctor screen, or carries on with the open one.
 async function ensureSession(doctor) {
+  // Wait until the page has loaded its state (no session, or the open one):
+  // isVisible() does not wait, and "Connected" shows before the state loads.
+  await expect(doctor.locator('#no-session:visible, #session:visible')).toBeVisible();
   const start = doctor.getByRole('button', { name: 'Start Session' });
   if (await start.isVisible()) await start.tap();
   await expect(doctor.locator('#session')).toBeVisible();
