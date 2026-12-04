@@ -58,4 +58,9 @@ Paper scanning, OCR, multiple pharmacy counters or branches, integration with ot
 
 ## Deployment target
 
-Windows pharmacy PC with a fixed LAN IP, firewall rule for port 3000 (private network only), server run as a Windows service (NSSM) under the pharmacist's Windows user, Google Drive for Desktop in Mirror mode.
+Windows pharmacy PC with a fixed LAN IP (DHCP reservation), on a WPA2/WPA3 WiFi network for clinic devices only (separate from guest/patient WiFi), Google Drive for Desktop in Mirror mode. Two ways to run the server (never both):
+
+- **Desktop app (main option):** an Electron app installed with one setup program (NSIS). It runs the same server inside the app, shows the pharmacy screen in its window, starts at the pharmacist's Windows sign-in and stays in the system tray (closing the window never stops the server). First-run setup and Settings hold the PINs (encrypted with Windows DPAPI), clinic name and archive folder. The doctor's iPad connects by scanning a QR code of the doctor URL. The installer adds a firewall rule for the app on port 3000, Private profile only. Data lives in `%LOCALAPPDATA%\e-Prescription`; backups go to the archive folder after every End Session.
+- **Windows service (alternative):** `deploy/install.ps1` runs the server as a Windows service (NSSM) under the pharmacist's Windows user, from PC start-up, with a firewall rule for port 3000 (Private profile only). Settings in `.env`.
+
+See `docs/INSTALL.md` for when to use which.

@@ -22,7 +22,8 @@ const PERMISSIONS = {
   'session:start': 'doctor',
   'prescription:new': 'doctor',
   'prescription:dispensed': 'pharmacy',
-  'session:end': 'pharmacy'
+  'session:end': 'pharmacy',
+  'desktop:open-connect': 'pharmacy'
 };
 const NOT_ALLOWED = 'This screen is not allowed to do that.';
 
@@ -49,9 +50,33 @@ function authenticateSockets(io, auth) {
 }
 
 // `dataDir` is where handwriting PNGs are saved (DATA_DIR/images/).
-function registerSocketHandlers(io, db, { dataDir, auth, archiver }) {
+// `onSessionChange(open)` is told when a session starts or ends.
+// `onDoctorConnect(host)` is told each time a doctor screen connects, with
+// the address it used to reach this PC (from its Host header).
+// `desktop` is set only inside the desktop app: { getStatus(), openConnect() }.
+function registerSocketHandlers(io, db, { dataDir, auth, archiver, onSessionChange = () => {}, onDoctorConnect = () => {}, desktop = null }) {
   authenticateSockets(io, auth);
+  // Doctor presence for the pharmacy screen: connected while at least one
+  // doctor screen is.
+  let doctorScreens = 0;
+  const doctorPresence = () => ({ connected: doctorScreens > 0 });
+
   io.on('connection', (socket) => {
+    const { role } = socket.data;
+    socket.join(role);
+    if (role === 'doctor') {
+      doctorScreens += 1;
+      if (doctorScreens === 1) io.to('pharmacy').emit('presence:doctor', doctorPresence());
+      notify(onDoctorConnect, hostName(socket.request.headers.host));
+      socket.on('disconnect', () => {
+        doctorScreens -= 1;
+        if (doctorScreens === 0) io.to('pharmacy').emit('presence:doctor', doctorPresence());
+      });
+    } else {
+      socket.emit('presence:doctor', doctorPresence());
+      if (desktop) socket.emit('desktop:status', desktop.getStatus());
+    }
+
     // Refuse events this role may not send, before any handler runs.
     socket.use(([event, ...args], next) => {
       const allowed = PERMISSIONS[event];
@@ -67,7 +92,10 @@ function registerSocketHandlers(io, db, { dataDir, auth, archiver }) {
       try {
         const { session, created } = startSession(db);
         reply({ ok: true, session });
-        if (created) io.emit('session:started', session);
+        if (created) {
+          io.emit('session:started', session);
+          notify(onSessionChange, true);
+        }
       } catch (err) {
         console.error('session:start failed:', err.message);
         reply({ ok: false, error: 'Server error. Could not start the session.' });
@@ -147,9 +175,36 @@ function registerSocketHandlers(io, db, { dataDir, auth, archiver }) {
         if (archive.ok) session = archive.session;
       }
       reply({ ok: true, session, archive: archive.ok ? { ok: true, file: session.archiveFile } : archive });
-      if (result.closed) io.emit('session:ended', session);
+      if (result.closed) {
+        io.emit('session:ended', session);
+        notify(onSessionChange, false);
+      }
+    });
+
+    // Desktop app only: the pharmacy screen's "Show the QR code" button.
+    socket.on('desktop:open-connect', (_payload, ack) => {
+      if (typeof _payload === 'function') ack = _payload;
+      const reply = safeAck(ack);
+      if (!desktop) return reply({ ok: false, error: 'Only available in the desktop app.' });
+      notify(() => desktop.openConnect());
+      reply({ ok: true });
     });
   });
+}
+
+// "192.168.1.20:3000" -> "192.168.1.20"; "[::1]:3000" -> "::1".
+function hostName(header) {
+  const match = /^\[?([^\]]*?)\]?(?::\d+)?$/.exec(String(header || ''));
+  return match ? match[1] : '';
+}
+
+// A listener's failure must never break a prescription event.
+function notify(listener, value) {
+  try {
+    listener(value);
+  } catch (err) {
+    console.error('session change listener failed:', err.message);
+  }
 }
 
 function replyDuplicate(reply, saved, value) {

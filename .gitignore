@@ -13,3 +13,6 @@ logs/
 # loaded from a CDN, but not hand-written either.
 public/vendor/*
 !public/vendor/.gitkeep
+
+# electron-builder output (npm run dist)
+dist/

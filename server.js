@@ -16,12 +16,21 @@ const { createHealth } = require('./src/health');
 
 // Builds the app without listening, so tests can use a temp DATA_DIR.
 // `pins`, `authOptions` (e.g. a short lockout) and `archiveOptions` (e.g.
-// short retry delays) are for tests.
+// short retry delays) are for tests. The desktop app (electron/) passes
+// `pins` and `sessionSecret` from its own settings, and `onSessionChange`
+// (called with true when a session opens, false when it ends) to keep the
+// PC awake during a clinic session. It also passes `onDoctorConnect(host)`
+// (which address the iPad used) and `desktop` ({ getStatus(), openConnect() }:
+// the address-changed warning and the QR code button on the pharmacy screen).
 function createServer({
   dataDir = config.DATA_DIR,
   archiveDir = config.ARCHIVE_DIR,
   clinicName = config.CLINIC_NAME,
   pins,
+  sessionSecret = config.SESSION_SECRET,
+  onSessionChange = () => {},
+  onDoctorConnect = () => {},
+  desktop = null,
   authOptions = {},
   archiveOptions = {}
 } = {}) {
@@ -38,7 +47,7 @@ function createServer({
   );
   const auth = createAuth({
     pins,
-    secret: loadSecret(dataDir, config.SESSION_SECRET),
+    secret: loadSecret(dataDir, sessionSecret),
     ...authOptions
   });
   const app = express();
@@ -66,7 +75,7 @@ function createServer({
     pingInterval: 10_000,
     pingTimeout: 5_000
   });
-  registerSocketHandlers(io, db, { dataDir, auth, archiver });
+  registerSocketHandlers(io, db, { dataDir, auth, archiver, onSessionChange, onDoctorConnect, desktop });
 
   // Stops taking connections, lets a PDF being written finish, then closes
   // the database (which also folds the WAL into the main file). Safe to
@@ -84,16 +93,25 @@ function createServer({
     return closing;
   }
 
-  return { app, httpServer, io, db, archiver, close, archiveDir };
+  // Desktop app: tells every pharmacy screen the new desktop status.
+  const pushDesktopStatus = () => desktop && io.to('pharmacy').emit('desktop:status', desktop.getStatus());
+
+  return { app, httpServer, io, db, archiver, close, archiveDir, pushDesktopStatus };
 }
 
 // Starts listening. Resolves once the port is bound; `port: 0` picks a free one.
 async function start({ port = config.PORT, ...options } = {}) {
   const server = createServer(options);
-  await new Promise((resolve, reject) => {
-    server.httpServer.once('error', reject);
-    server.httpServer.listen(port, resolve);
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.httpServer.once('error', reject);
+      server.httpServer.listen(port, resolve);
+    });
+  } catch (err) {
+    // e.g. EADDRINUSE: close the database that createServer opened.
+    await server.close();
+    throw err;
+  }
   server.port = server.httpServer.address().port;
   // After a crash: tidy half-written PDFs, then archive sessions that
   // closed without one. SQLite recovers its own WAL when it opens.
