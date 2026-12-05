@@ -51,3 +51,5 @@ if (require.main === module) {
 }
 
 module.exports = { checkConfig };
+
+// this is a test commit
