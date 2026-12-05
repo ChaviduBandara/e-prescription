@@ -71,6 +71,13 @@ test('a wrong data folder fails clearly and leaves nothing behind', async (t) =>
   assert.equal(fs.existsSync(path.join(archiveDir, 'backups')), false);
 });
 
+test('a missing archive folder (Google Drive not set up) fails clearly and is never created', async (t) => {
+  const { dir } = setUp(t);
+  const myDrive = path.join(dir, 'My Drive');
+  await assert.rejects(backupData({ dataDir: dir, archiveDir: path.join(myDrive, 'e-Prescription') }), /archive folder does not exist/);
+  assert.equal(fs.existsSync(myDrive), false);
+});
+
 test('a backup that fails part-way leaves no half-made folder', async (t) => {
   const { dir, archiveDir } = setUp(t);
   const broken = path.join(dir, 'broken');
