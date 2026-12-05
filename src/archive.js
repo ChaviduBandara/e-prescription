@@ -240,7 +240,7 @@ function writeFooters(doc, session) {
 // already holds exactly these bytes (written just before a crash, not yet
 // recorded) is reused as it is, so a crash never leaves a duplicate.
 function writeAtomically(dir, name, bytes) {
-  fs.mkdirSync(dir, { recursive: true });
+  createArchiveFolder(dir);
   let target = path.join(dir, name);
   for (let n = 2; fs.existsSync(target); n++) {
     if (sameBytes(target, bytes)) return path.basename(target);
@@ -261,6 +261,18 @@ function writeAtomically(dir, name, bytes) {
     throw err;
   }
   return path.basename(target);
+}
+
+// Creates the archive folder itself, but only inside a folder that exists,
+// as prepareArchiveDir does. A missing Google Drive "My Drive" must stay a
+// failure (ENOENT: the archiver retries and the pharmacy screen warns), never
+// become a local folder that Drive does not sync.
+function createArchiveFolder(dir) {
+  try {
+    fs.mkdirSync(dir);
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+  }
 }
 
 function sameBytes(file, bytes) {

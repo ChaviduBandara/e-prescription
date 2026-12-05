@@ -63,7 +63,7 @@ test('an empty session and a missing handwriting image are stated, not dropped',
 });
 
 test('writeAtomically leaves no temp file and never overwrites an existing archive', (t) => {
-  const dir = path.join(tempDir(t), 'nested', 'archive');
+  const dir = path.join(tempDir(t), 'archive'); // created: its parent exists
   assert.equal(writeAtomically(dir, 'a.pdf', Buffer.from('first')), 'a.pdf');
   assert.equal(writeAtomically(dir, 'a.pdf', Buffer.from('second')), 'a_2.pdf');
   assert.deepEqual(fs.readdirSync(dir).sort(), ['a.pdf', 'a_2.pdf']);
@@ -118,6 +118,7 @@ test('the archiver retries with doubling delays, reports status, and archivePend
   assert.ok(delay2 > 115_000 && delay2 <= 120_000, String(delay2));
 
   fs.rmSync(blocker);
+  fs.mkdirSync(blocker); // the folder it lives in is back (e.g. Drive running again)
   const ok = await archiver.archive(session.id);
   assert.equal(ok.ok, true);
   assert.deepEqual(archiver.status(), { failing: [] });
@@ -177,6 +178,23 @@ test('the same session always makes the same PDF bytes', async () => {
   const first = await build();
   await new Promise((r) => setTimeout(r, 20)); // a different clock
   assert.ok(first.equals(await build()));
+});
+
+test('a missing Google Drive folder is never created: the PDF fails, so the warning stays', async (t) => {
+  const { db, dir } = tempDb(t);
+  const { session } = startSession(db);
+  createTypedPrescription(db, fakeTyped());
+  endSession(db, session.id);
+  const myDrive = path.join(dir, 'My Drive'); // Drive for Desktop not set up
+  const options = { dataDir: dir, archiveDir: path.join(myDrive, 'e-Prescription'), clinicName: 'Test Clinic' };
+
+  await assert.rejects(archiveSession(db, options, session.id), { code: 'ENOENT' });
+  assert.equal(fs.existsSync(myDrive), false, 'My Drive is not created as a local folder Drive would not sync');
+  assert.equal(db.prepare('SELECT archive_file FROM sessions WHERE id = ?').get(session.id).archive_file, null);
+
+  // Once Drive is set up, the next try writes it.
+  fs.mkdirSync(myDrive);
+  assert.match((await archiveSession(db, options, session.id)).archiveFile, /_session-\d+\.pdf$/);
 });
 
 test('writeAtomically reuses an identical file instead of writing a _2 copy', (t) => {

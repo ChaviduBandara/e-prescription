@@ -144,12 +144,13 @@ test('an unwritable ARCHIVE_DIR: the session closes, nothing is lost, the pharma
   const stillFailing = (await getJson('/api/archive/status')).body.failing[0];
   assert.ok(stillFailing.attempts >= 2, `attempts: ${stillFailing.attempts}`);
 
-  // …and once the folder can be created, the next retry archives it and
-  // the warning clears.
+  // …and once the folder it lives in is back (Drive running again), the
+  // next retry creates the archive folder, archives it and the warning clears.
   const cleared = new Promise((resolve) =>
     pharmacy.on('archive:status', (s) => s.failing.length === 0 && resolve(s))
   );
   fs.rmSync(blocker);
+  fs.mkdirSync(blocker);
   await cleared;
   const archived = db.prepare('SELECT archive_file FROM sessions WHERE id = ?').get(session.id).archive_file;
   assert.equal(archived, `${localDate()}_session-${session.id}.pdf`);

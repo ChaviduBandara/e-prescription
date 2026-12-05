@@ -343,7 +343,10 @@ No login needed; no paths or patient data in the answer. Example:
   5 minutes and a bad one for 30 seconds.
 - At startup the server creates the archive folder if the folder it lives
   in exists (e.g. `My Drive`), but never creates `My Drive` itself, so a
-  missing Drive set-up shows as `degraded`.
+  missing Drive set-up shows as `degraded`. Writing a session PDF and
+  `scripts/backup.js` follow the same rule: without `My Drive` the PDF
+  waits (archive warning, retries) and the backup fails, instead of going
+  to a local folder Drive would never sync.
 - The pharmacy screen shows it as a status line at the bottom
   (`public/pharmacy/health-line.js`), checked on load, on reconnect and every
   minute; it turns yellow with what to do when something is wrong.

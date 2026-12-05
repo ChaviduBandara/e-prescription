@@ -32,6 +32,11 @@ function stamp(date) {
 async function backupData({ dataDir, archiveDir, now = new Date() }) {
   const source = path.join(dataDir, DB_FILE);
   if (!fs.existsSync(source)) throw new Error(`No database at ${source}. Is DATA_DIR right?`);
+  // Never create the archive folder (or Google Drive's "My Drive"): a backup
+  // in a local folder that Drive does not sync would only look safe.
+  if (!fs.existsSync(archiveDir)) {
+    throw new Error(`The archive folder does not exist: ${archiveDir}. Is Google Drive for Desktop running?`);
+  }
   const root = path.join(archiveDir, 'backups');
   const name = `data-${stamp(now)}`;
   const staging = path.join(root, `.${name}.${process.pid}.partial`);
