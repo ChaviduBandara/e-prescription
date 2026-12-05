@@ -20,7 +20,7 @@ const { lanAddresses, doctorUrl, addressChanged } = require('./network');
 const { qrModules } = require('./qr');
 const { migrateDataDir, defaultCopy } = require('./migrate-data');
 const { createBackups } = require('./backups');
-const { fitInside, initialBounds, loadWindowState, saveWindowState } = require('./window-state');
+const { fitInside, initialBounds, fitUiWindow, loadWindowState, saveWindowState } = require('./window-state');
 
 // Tests (tests/electron/) run the app in temp folders on a free port.
 if (process.env.E_PRESCRIPTION_USER_DATA) app.setPath('userData', process.env.E_PRESCRIPTION_USER_DATA);
@@ -217,7 +217,7 @@ async function startAndShow() {
   phase = 'running';
   startupError = null;
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true }); // starts at Windows sign-in
-  tray.setToolTip("e-Prescription is running. The doctor's iPad can send prescriptions.");
+  tray.setToolTip(`e-Prescription ${app.getVersion()} is running. The doctor's iPad can send prescriptions.`);
   showPharmacy();
   if (!networkTimer) networkTimer = setInterval(checkNetwork, NETWORK_CHECK_MS);
   checkNetwork();
@@ -265,7 +265,7 @@ async function backUpNow() {
 function fail({ message, safe }) {
   phase = 'error';
   startupError = { message, safe };
-  if (tray) tray.setToolTip('e-Prescription is NOT running. Open it to see why.');
+  if (tray) tray.setToolTip(`e-Prescription ${app.getVersion()} is NOT running. Open it to see why.`);
   const open = uiWindows.get('error');
   if (open && !open.isDestroyed()) open.webContents.reload(); // a newer reason
   openUi('error');
@@ -379,8 +379,8 @@ function openUi(page) {
   }
   const spec = UI_PAGES[page];
   const win = new BrowserWindow({
-    width: spec.width,
-    height: spec.height,
+    // Never taller than the screen above the taskbar; the page scrolls.
+    ...fitUiWindow(spec, screen.getPrimaryDisplay().workArea),
     useContentSize: true,
     title: spec.title,
     icon: ICON,
@@ -405,7 +405,7 @@ function openUi(page) {
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(TRAY_ICON));
-  tray.setToolTip('e-Prescription');
+  tray.setToolTip(`e-Prescription ${app.getVersion()}`);
   trayMenu = Menu.buildFromTemplate([
     { id: 'open', label: 'Open', click: () => openMain() },
     { id: 'connect', label: "Connect doctor's iPad", click: () => openUi('connect') },
@@ -482,6 +482,7 @@ function registerIpc() {
 
   handle('ui:get-state', () => ({
     firstRun: phase === 'setup',
+    version: app.getVersion(), // package.json "version", as /health reports it
     defaultClinicName: settingsStore.DEFAULT_CLINIC_NAME,
     suggestedArchive: settingsStore.suggestArchiveDir({ home: os.homedir() }),
     running: Boolean(host.current()),

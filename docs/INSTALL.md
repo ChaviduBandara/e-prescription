@@ -99,6 +99,22 @@ until you do.
 **Check:** put any small file in `My Drive\e-Prescription`; within a minute
 it appears at <https://drive.google.com>. Then delete that test file.
 
+**Who may open the archive folder.** The session PDFs and the backups in
+`My Drive\e-Prescription` hold patient IDs and prescriptions (the backups
+hold the whole database). Treat the folder like the paper prescription
+files:
+
+- Keep it in the **clinic's own Google account**, protected with a strong
+  password and **2-Step Verification** (Google account > Security).
+- **Never share it by link** ("Anyone with the link"), and never share it
+  with personal Google accounts. If someone must see it, share it with
+  that person by name, and remove them when they no longer need it.
+- The clinic decides who those people are (for example the doctor and the
+  pharmacist in charge) and writes their names in `docs/HANDOVER.md`
+  ("Privacy decisions").
+- Anyone who can sign in to the pharmacist's Windows user can open the
+  folder on the PC too: lock the PC (Windows key + L) when nobody is at it.
+
 ## 3. Keep the PC awake
 
 If the PC sleeps, the iPad cannot reach it. (The desktop app also keeps the
@@ -173,8 +189,11 @@ either way.
 ## A7. Daily use: the window and the tray icon
 
 - The app starts by itself when the pharmacist signs in to Windows, with
-  the pharmacy screen open. Enter the pharmacy PIN, then click **Start
-  receiving** (this turns on the alert sound). Keep the volume up.
+  the pharmacy screen open and **maximized** (so the status line at the
+  bottom is always above the taskbar). If you make the window smaller or
+  move it, it opens that way next time, always on the screen. Enter the
+  pharmacy PIN, then click **Start receiving** (this turns on the alert
+  sound). Keep the volume up.
 - The top bar shows **Doctor's iPad connected** or **Doctor's iPad not
   connected**.
 - **Closing the window does not stop e-Prescription.** It keeps running in
@@ -240,6 +259,7 @@ Then log in again on the pharmacy screen and on the new iPad.
 | Problem | What to do |
 |---|---|
 | The iPad cannot open the page | Is the PC on and awake, and is e-Prescription running (tray icon)? Is the iPad on the clinic WiFi (not mobile data or guest WiFi)? Is the network Private (step 1)? Does the pharmacy screen say the address changed (A7)? |
+| A window **"e-Prescription is not running"** | It says what went wrong in red, and in green that **your prescriptions are not lost** and where they are. Do what the green text says (for example close a backup program), then click **Try again**. If it stays, call support. **Never install the app again or set it up again** to get past it: the setup window only appears on a brand-new PC. |
 | **"Port 3000 is already used by another e-Prescription server"** | The Windows service (B) is also installed. Use only one: stop the service (`deploy\uninstall.ps1`, see B), then **Try again**. |
 | **"Port 3000 is already used by another program"** | Close that program or restart the PC, then **Try again**. |
 | Status line: **archive folder NOT writable** | Is Google Drive for Desktop running and signed in? Does the archive folder exist (Settings)? Prescriptions still work, and the PDF is written when the folder is back. |

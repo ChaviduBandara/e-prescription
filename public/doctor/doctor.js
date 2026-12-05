@@ -97,7 +97,10 @@ $('start-session').addEventListener('click', () => {
     setSession(res.session);
     store.sync(res.session.id);
     renderList();
-    if (!unsent) resetForm(); // a refused send stays filled in, to send again
+    // A refused send, or one still waiting for its reply, stays filled in:
+    // clearing a waiting send would leave nothing to send again if the
+    // server then refuses it because its session ended.
+    if (!unsent && !pending) resetForm();
   });
 });
 

@@ -72,3 +72,15 @@ test('saving never throws, even into a folder that does not exist', (t) => {
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(saveWindowState(file, { bounds: null, maximized: true }), false, 'nothing to save');
 });
+
+test('the app\'s own windows fit above the taskbar of a 1366x768 PC; the page scrolls instead', () => {
+  const { fitUiWindow, TITLE_BAR_ROOM } = require('../../electron/window-state');
+  // Setup (620x820) and Settings (620x920) as electron/main.js asks for them.
+  assert.deepEqual(fitUiWindow({ width: 620, height: 820 }, SMALL_PC), { width: 620, height: 728 - TITLE_BAR_ROOM });
+  assert.deepEqual(fitUiWindow({ width: 620, height: 920 }, SMALL_PC), { width: 620, height: 728 - TITLE_BAR_ROOM });
+  // Small enough already: unchanged.
+  assert.deepEqual(fitUiWindow({ width: 620, height: 560 }, SMALL_PC), { width: 620, height: 560 });
+  // Content plus title bar is inside the work area.
+  const { height } = fitUiWindow({ width: 620, height: 920 }, SMALL_PC);
+  assert.ok(height + TITLE_BAR_ROOM <= SMALL_PC.height);
+});

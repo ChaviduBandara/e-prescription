@@ -29,4 +29,5 @@
 .choice legend { font-weight: 700; padding: 0 0.3rem; }
 .choice__item { display: block; font-family: var(--mono); padding: 0.2rem 0; }
 .backup-line { margin: 0; font-size: 0.95rem; }
+.version-line { margin: 1.25rem 0 0; font-size: 0.85rem; text-align: center; }
 [hidden] { display: none !important; }
