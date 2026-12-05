@@ -17,7 +17,9 @@
 .actions { display: flex; gap: 0.75rem; justify-content: flex-end; }
 .url { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.4rem 0; user-select: all; word-break: break-all; }
 .steps { padding-left: 1.4rem; line-height: 1.6; }
-.error-text { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 0.9rem 1rem; font-weight: 600; line-height: 1.5; }
+.error-text { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 0.9rem 1rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+/* What is safe and what to do next: reassuring, after the problem. */
+.error-safe { background: var(--success-bg); color: #0f5a2b; border-radius: 8px; padding: 0.9rem 1rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .qr-box { display: grid; justify-items: center; gap: 0.25rem; }
 .qr { width: 264px; height: 264px; image-rendering: pixelated; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .qr-box .url { width: 100%; box-sizing: border-box; text-align: center; }

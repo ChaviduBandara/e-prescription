@@ -39,12 +39,19 @@ CREATE INDEX IF NOT EXISTS prescriptions_session
 function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new Database(path.join(dataDir, 'e-prescription.db'));
-  db.pragma('journal_mode = WAL');
-  // FULL: a committed prescription survives a power cut, not just a crash.
-  db.pragma('synchronous = FULL');
-  db.pragma('foreign_keys = ON');
-  db.exec(SCHEMA);
-  migrate(db);
+  try {
+    db.pragma('journal_mode = WAL');
+    // FULL: a committed prescription survives a power cut, not just a crash.
+    db.pragma('synchronous = FULL');
+    db.pragma('foreign_keys = ON');
+    db.exec(SCHEMA);
+    migrate(db);
+  } catch (err) {
+    // e.g. a damaged file ("file is not a database"): let go of it, so it
+    // is not held open (and locked, on Windows) while someone repairs it.
+    db.close();
+    throw err;
+  }
   return db;
 }
 

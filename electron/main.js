@@ -5,10 +5,11 @@
 // sending. Quit (tray menu) asks first, then shuts the server down cleanly.
 'use strict';
 
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const electron = require('electron');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerSaveBlocker, safeStorage, session } = electron;
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerSaveBlocker, safeStorage, screen, session } = electron;
 const { appPaths } = require('./paths');
 const { startLogFile } = require('./logger');
 const settingsStore = require('./settings');
@@ -17,8 +18,9 @@ const { createPowerKeeper } = require('./power');
 const { isUiUrl, webPreferences, guardContents, denyPermissions, UI_DIR } = require('./security');
 const { lanAddresses, doctorUrl, addressChanged } = require('./network');
 const { qrModules } = require('./qr');
-const { migrateDataDir } = require('./migrate-data');
+const { migrateDataDir, defaultCopy } = require('./migrate-data');
 const { createBackups } = require('./backups');
+const { fitInside, initialBounds, loadWindowState, saveWindowState } = require('./window-state');
 
 // Tests (tests/electron/) run the app in temp folders on a free port.
 if (process.env.E_PRESCRIPTION_USER_DATA) app.setPath('userData', process.env.E_PRESCRIPTION_USER_DATA);
@@ -43,7 +45,7 @@ const UI_PAGES = {
   setup: { file: 'setup.html', query: { mode: 'setup' }, width: 620, height: 820, title: 'Set up e-Prescription' },
   settings: { file: 'setup.html', query: { mode: 'settings' }, width: 620, height: 920, title: 'e-Prescription settings' },
   connect: { file: 'connect.html', width: 620, height: 760, title: "Connect the doctor's iPad" },
-  error: { file: 'error.html', width: 620, height: 420, title: 'e-Prescription cannot start' }
+  error: { file: 'error.html', width: 620, height: 560, title: 'e-Prescription cannot start' }
 };
 
 // safeStorage uses Windows DPAPI: only this Windows user can decrypt.
@@ -60,7 +62,10 @@ let pharmacyWindow = null;
 let tray = null;
 let trayMenu = null;
 let quitting = false;
-let errorMessage = '';
+// 'starting' | 'setup' (no settings file: first run) | 'running' | 'error'.
+// First-run setup is shown only in 'setup', never after a failed start.
+let phase = 'starting';
+let startupError = null; // { message, safe } for the error window
 let hintShown = false;
 let networkTimer = null;
 let lastAddressChanged = false;
@@ -107,7 +112,9 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('web-contents-created', (_event, contents) => guardContents(contents, port));
-  app.whenReady().then(ready);
+  app.whenReady()
+    .then(ready)
+    .catch((err) => unexpectedFailure(err));
 }
 
 async function ready() {
@@ -115,6 +122,8 @@ async function ready() {
   denyPermissions(session.defaultSession);
   registerIpc();
   createTray();
+  // A monitor unplugged or changed while the app runs: keep the window on screen.
+  for (const event of ['display-removed', 'display-metrics-changed']) screen.on(event, () => fitPharmacyWindow());
   if (TEST_HOOKS) {
     globalThis.__ePrescriptionTest = {
       menu: () => trayMenu,
@@ -122,6 +131,7 @@ async function ready() {
       shutdown,
       port,
       paths,
+      phase: () => phase,
       pharmacyWindow: () => pharmacyWindow,
       uiWindow: (page) => uiWindows.get(page),
       setInterfaces: (fake) => {
@@ -130,19 +140,68 @@ async function ready() {
       }
     };
   }
-  // Before anything opens the database: move it out of the roaming folder.
-  migrateDataDir({ from: paths.oldDataDir, to: paths.dataDir });
+  await startUp();
+}
+
+// ---- Starting up -------------------------------------------------------------
+// Every way this can go wrong ends in the error window, saying what went
+// wrong and that the prescriptions are safe, with Try again (which runs all
+// of this again) and Quit. First-run setup only when there is no settings file.
+
+const safeInDataDir = () => `Your prescriptions are not lost: nothing was deleted, and they are in ${paths.dataDir}.`;
+
+async function startUp() {
+  phase = 'starting';
+  startupError = null;
   try {
-    settings = await settingsStore.loadSettings(paths.settingsFile, cipher);
-    if (settings && settings.reEncrypt) await settingsStore.saveSettings(paths.settingsFile, settings, cipher);
+    // Before anything opens the database: move it out of the roaming folder.
+    // If that fails the server must not start: the new folder would be empty
+    // and the prescriptions would seem to be gone.
+    const move = migrateDataDir({ from: paths.oldDataDir, to: paths.dataDir, copy: copyForTests() });
+    if (move.failed) {
+      return fail({
+        message: `e-Prescription could not move its data folder to this PC's local app-data folder (${paths.dataDir}): ${move.reason}.`,
+        safe:
+          `Your prescriptions are not lost: they are still in ${paths.oldDataDir}, exactly as before. ` +
+          'Close any program that may be using that folder (for example a backup or virus scan), then choose Try again.'
+      });
+    }
+    let loaded;
+    try {
+      loaded = await settingsStore.loadSettings(paths.settingsFile, cipher);
+    } catch (err) {
+      console.error('Could not read settings:', err.message);
+      return fail({
+        message: `The settings file could not be read (${err.message}).`,
+        safe: `Your prescriptions are not lost: they are in ${paths.dataDir}. Do not set the app up again; call support.`
+      });
+    }
+    if (!loaded) {
+      phase = 'setup'; // truly no settings file: the first run
+      return openUi('setup');
+    }
+    settings = loaded;
+    if (settings.reEncrypt) await settingsStore.saveSettings(paths.settingsFile, settings, cipher);
+    await startAndShow();
   } catch (err) {
-    console.error('Could not read settings:', err.message);
-    return showError(
-      `The settings file could not be read (${err.message}). Prescriptions are safe in ${paths.dataDir}. Call support.`
-    );
+    unexpectedFailure(err);
   }
-  if (!settings) return openUi('setup');
-  await startAndShow();
+}
+
+function unexpectedFailure(err) {
+  console.error('Startup failed:', err && (err.stack || err.message));
+  fail({ message: `e-Prescription could not start: ${err && err.message}`, safe: safeInDataDir() });
+}
+
+// Tests only: while the file named by E_PRESCRIPTION_TEST_FAIL_MOVE exists,
+// copying the data folder fails as if Windows had a file in it locked.
+function copyForTests() {
+  const flag = TEST_HOOKS && process.env.E_PRESCRIPTION_TEST_FAIL_MOVE;
+  if (!flag) return undefined; // the real copy
+  return (src, dest) => {
+    if (fs.existsSync(flag)) throw new Error('EBUSY: resource busy or locked');
+    defaultCopy(src, dest);
+  };
 }
 
 async function startAndShow() {
@@ -150,8 +209,13 @@ async function startAndShow() {
     await host.start({ ...settings, port: port() });
   } catch (err) {
     console.error('Server did not start:', err.message);
-    return showError(err instanceof PortInUseError ? err.message : `The e-Prescription server could not start: ${err.message}`);
+    return fail({
+      message: err instanceof PortInUseError ? err.message : `The e-Prescription server could not start: ${err.message}`,
+      safe: safeInDataDir()
+    });
   }
+  phase = 'running';
+  startupError = null;
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true }); // starts at Windows sign-in
   tray.setToolTip("e-Prescription is running. The doctor's iPad can send prescriptions.");
   showPharmacy();
@@ -197,31 +261,54 @@ async function backUpNow() {
   });
 }
 
-function showError(message) {
-  errorMessage = message;
+// The server is not running: show why (`message`) and what is safe (`safe`).
+function fail({ message, safe }) {
+  phase = 'error';
+  startupError = { message, safe };
   if (tray) tray.setToolTip('e-Prescription is NOT running. Open it to see why.');
+  const open = uiWindows.get('error');
+  if (open && !open.isDestroyed()) open.webContents.reload(); // a newer reason
   openUi('error');
 }
 
 // ---- Windows ------------------------------------------------------------
 
+// The pharmacy window opens maximized (the default) or as it was left, and
+// always inside the primary screen's work area (without the taskbar).
 function showPharmacy() {
   if (!pharmacyWindow) {
+    const saved = loadWindowState(paths.windowStateFile);
+    const bounds = initialBounds(saved, screen.getPrimaryDisplay().workArea);
     pharmacyWindow = new BrowserWindow({
-      width: 1366,
-      height: 768,
-      useContentSize: true,
+      ...bounds,
       show: false,
       title: 'e-Prescription — Pharmacy',
       icon: ICON,
       autoHideMenuBar: true,
       webPreferences: webPreferences()
     });
-    pharmacyWindow.once('ready-to-show', () => pharmacyWindow && pharmacyWindow.show());
+    pharmacyWindow.once('ready-to-show', () => {
+      if (!pharmacyWindow) return;
+      if (saved.maximized) {
+        pharmacyWindow.maximize();
+        return pharmacyWindow.show(); // and focus it
+      }
+      pharmacyWindow.show();
+      // Some window managers (e.g. macOS Stage Manager) re-place a window as
+      // it is shown; put it back where it was left. No-op when it is there.
+      if (!near(pharmacyWindow.getBounds(), bounds)) pharmacyWindow.setBounds(bounds);
+    });
+    for (const event of ['maximize', 'resized', 'moved']) pharmacyWindow.on(event, rememberPharmacyWindow);
+    // Restored from maximized: make sure it fits the screen as it is now.
+    pharmacyWindow.on('unmaximize', () => {
+      fitPharmacyWindow();
+      rememberPharmacyWindow();
+    });
     // Closing the window hides it; the server keeps running.
     pharmacyWindow.on('close', (event) => {
       if (quitting) return;
       event.preventDefault();
+      rememberPharmacyWindow();
       pharmacyWindow.hide();
       showTrayHint();
     });
@@ -238,6 +325,26 @@ function showPharmacy() {
   pharmacyWindow.focus();
 }
 
+const usableWindow = (win) => win && !win.isDestroyed() && !win.isMinimized() && !win.isFullScreen();
+const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
+
+// Remembers the size and place it returns to when not maximized, and
+// whether it is maximized now (electron/window-state.js). A hidden window
+// keeps what was saved as it was hidden.
+function rememberPharmacyWindow() {
+  if (!usableWindow(pharmacyWindow) || !pharmacyWindow.isVisible()) return;
+  saveWindowState(paths.windowStateFile, { bounds: pharmacyWindow.getNormalBounds(), maximized: pharmacyWindow.isMaximized() });
+}
+
+// A window that is not maximized is moved and shrunk to lie inside the
+// primary screen's work area (Windows takes care of maximized ones).
+function fitPharmacyWindow() {
+  if (!usableWindow(pharmacyWindow) || pharmacyWindow.isMaximized()) return;
+  const now = pharmacyWindow.getNormalBounds();
+  const fitted = fitInside(now, screen.getPrimaryDisplay().workArea);
+  if (['x', 'y', 'width', 'height'].some((k) => fitted[k] !== now[k])) pharmacyWindow.setBounds(fitted);
+}
+
 function showTrayHint() {
   if (hintShown || !tray) return;
   hintShown = true;
@@ -248,10 +355,19 @@ function showTrayHint() {
   });
 }
 
+// Tray Open, a click on the tray icon, or a second launch.
 function openMain() {
-  if (host.current()) return showPharmacy();
-  if (!settings && !errorMessage) return openUi('setup');
-  return openUi(errorMessage ? 'error' : 'setup');
+  if (phase === 'running' && host.current()) return showPharmacy();
+  if (phase === 'setup') return openUi('setup');
+  if (phase === 'error') return openUi('error');
+  // Still starting: its window shows by itself in a moment.
+}
+
+// Tray Settings: the Settings window needs settings that were read. Without
+// them it is first-run setup (no settings file) or the error window.
+function openSettings() {
+  if (settings) return openUi('settings');
+  return openMain();
 }
 
 function openUi(page) {
@@ -279,7 +395,7 @@ function openUi(page) {
     uiWindows.delete(page);
     unlocked.delete(contentsId);
     // First-run setup closed without saving: nothing is running, so leave.
-    if (page === 'setup' && !settings && !quitting) shutdown();
+    if (page === 'setup' && phase === 'setup' && !quitting) shutdown();
   });
   win.loadFile(path.join(UI_DIR, spec.file), { query: spec.query || {} });
   return win;
@@ -293,7 +409,7 @@ function createTray() {
   trayMenu = Menu.buildFromTemplate([
     { id: 'open', label: 'Open', click: () => openMain() },
     { id: 'connect', label: "Connect doctor's iPad", click: () => openUi('connect') },
-    { id: 'settings', label: 'Settings', click: () => openUi(settings ? 'settings' : 'setup') },
+    { id: 'settings', label: 'Settings', click: () => openSettings() },
     { id: 'backup', label: 'Back up now', click: () => backUpNow() },
     { type: 'separator' },
     { id: 'quit', label: 'Quit', click: () => confirmQuit() }
@@ -332,6 +448,7 @@ async function confirmQuit() {
 async function shutdown() {
   if (quitting) return;
   quitting = true;
+  rememberPharmacyWindow();
   clearInterval(networkTimer);
   power.set(false);
   const clean = await host.stop();
@@ -364,12 +481,12 @@ function registerIpc() {
     });
 
   handle('ui:get-state', () => ({
-    firstRun: !settings,
+    firstRun: phase === 'setup',
     defaultClinicName: settingsStore.DEFAULT_CLINIC_NAME,
     suggestedArchive: settingsStore.suggestArchiveDir({ home: os.homedir() }),
     running: Boolean(host.current()),
     connect: connectState(),
-    error: errorMessage
+    error: startupError
   }));
 
   // The QR code for one of this PC's addresses: the doctor URL only.
@@ -395,7 +512,11 @@ function registerIpc() {
   });
 
   handle('ui:save-setup', async (event, values) => {
-    if (settings) return { ok: false, problems: ['Setup is already done. Use Settings in the tray menu.'] };
+    // Only on a true first run. After a failed start the settings file is
+    // still there (with the encrypted PINs) and must never be replaced.
+    if (phase !== 'setup' || settings || fs.existsSync(paths.settingsFile)) {
+      return { ok: false, problems: ['Setup is already done. Use Settings in the tray menu.'] };
+    }
     if (!(await safeStorage.isAsyncEncryptionAvailable())) {
       return { ok: false, problems: ['Windows cannot encrypt the PINs for this user, so they cannot be saved safely. Call support.'] };
     }
@@ -412,6 +533,7 @@ function registerIpc() {
     if (problems.length) return { ok: false, problems };
     await settingsStore.saveSettings(paths.settingsFile, next, cipher);
     settings = next;
+    phase = 'starting';
     for (const warning of warnings) console.warn(warning);
     console.log('First-run setup saved.');
     const setupWindow = BrowserWindow.fromWebContents(event.sender);
@@ -472,19 +594,21 @@ function registerIpc() {
     try {
       await host.restart({ ...settings, port: port() });
     } catch (err) {
-      showError(err instanceof PortInUseError ? err.message : `The e-Prescription server could not restart: ${err.message}`);
+      fail({
+        message: err instanceof PortInUseError ? err.message : `The e-Prescription server could not restart: ${err.message}`,
+        safe: safeInDataDir()
+      });
       return { ok: false, problems: ['Saved, but the server could not restart. See the message window.'] };
     }
     if (pharmacyWindow) pharmacyWindow.loadURL(pharmacyUrl());
     return { ok: true, loggedOut: pinsChanged, warnings };
   });
 
+  // Try again: the whole start-up again (data-folder move, settings, server).
   handle('ui:retry', async (event) => {
-    errorMessage = '';
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win) win.destroy();
-    if (!settings) openUi('setup');
-    else await startAndShow();
+    if (phase === 'error') await startUp();
     return null;
   });
 

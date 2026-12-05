@@ -16,7 +16,8 @@ function appPaths(userData, localData) {
     oldDataDir: path.join(userData, 'data'), // where Part A kept it; moved once
     dataDir: path.join(localData, 'data'),
     logsDir: path.join(localData, 'logs'),
-    backupStateFile: path.join(localData, 'backup-state.json')
+    backupStateFile: path.join(localData, 'backup-state.json'),
+    windowStateFile: path.join(localData, 'window-state.json') // the pharmacy window's size and place
   };
 }
 

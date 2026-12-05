@@ -43,6 +43,9 @@ test('the scripts follow the deployment rules', () => {
     assert.match(read(name), /^#Requires -Version 5\.1$/m, `${name} needs PowerShell 5.1`);
     assert.match(read(name), /\$ErrorActionPreference = 'Stop'/, `${name} stops on errors`);
   }
+  // The full Node.js version is checked, not only the major number.
+  assert.match(read('common.ps1'), /^\$MinNodeVersion = \[version\]'\d+\.\d+\.\d+'$/m);
+  assert.doesNotMatch(read('common.ps1'), /MinNodeMajor/);
   const install = read('install.ps1');
   assert.match(install, /^#Requires -RunAsAdministrator$/m);
   assert.match(install, /New-NetFirewallRule[\s\S]*?-Profile Private \|/, 'the firewall rule is for Private networks only');
@@ -115,4 +118,18 @@ test('Get-AppSettings reads .env through Node and never returns the PINs', { ski
   assert.equal(settings.port, 3456);
   assert.equal(settings.doctorPinSet, true);
   assert.doesNotMatch(out, /2468|1357/);
+});
+
+test('Get-NodeVersionProblem checks the full Node.js version (22.2.0 or newer)', { skip: !windows && 'needs Windows PowerShell' }, () => {
+  const versions = ['v22.1.0', 'v20.18.0', 'v22.0.0', 'v22.2.0', 'v22.12.0', 'v24.11.1', 'v22.12.0-nightly20250101', 'not a version'];
+  const out = powershell(`
+    . ${quote(path.join(DEPLOY, 'common.ps1'))}
+    @(${versions.map(quote).join(',')}) | ForEach-Object {
+      $problem = Get-NodeVersionProblem -Version $_
+      if ($problem) { $problem } else { 'OK' }
+    } | ConvertTo-Json`);
+  const answers = Object.fromEntries(versions.map((v, i) => [v, JSON.parse(out)[i]]));
+  for (const old of ['v22.1.0', 'v20.18.0', 'v22.0.0']) assert.match(answers[old], /too old: e-Prescription needs 22\.2\.0 or newer/, old);
+  for (const ok of ['v22.2.0', 'v22.12.0', 'v24.11.1', 'v22.12.0-nightly20250101']) assert.equal(answers[ok], 'OK', ok);
+  assert.match(answers['not a version'], /could not be read/);
 });

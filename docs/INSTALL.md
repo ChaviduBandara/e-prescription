@@ -278,7 +278,8 @@ with the PC.
 3. **Close this window and open a new Terminal (Admin)**, so it sees the
    new programs.
 
-**Check:** `node --version` shows `v22` or newer; `nssm version` shows NSSM.
+**Check:** `node --version` shows `v22.2.0` or newer (any current LTS is
+fine; `install.ps1` stops on an older one); `nssm version` shows NSSM.
 
 ## B5. Copy the app, settings and installation
 

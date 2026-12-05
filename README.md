@@ -6,7 +6,8 @@ agreements and hard rules: [`CLAUDE.md`](CLAUDE.md).
 
 ## Setup
 
-Requires Node.js 22 LTS or newer. **Installing on the pharmacy PC:** follow
+Requires Node.js 22.2 or newer (`src/node-version.js`: `node server.js`
+stops with a clear message on an older one). **Installing on the pharmacy PC:** follow
 [docs/INSTALL.md](docs/INSTALL.md) (deploy scripts, see "Deployment as a Windows service" below; the desktop app is described under "Desktop app").
 
 ```
@@ -62,7 +63,7 @@ public/doctor/   doctor screen (pad.js: handwriting canvas; portrait only, see b
 public/pharmacy/ pharmacist screen (alerts.js: Start receiving, sound, notice; end-session.js; image-view.js: handwriting loading/error states; health-line.js: server status line; presence.js: doctor presence and the address-changed warning)
 public/shared/   CSS, client.js helpers, auth.js (PIN screen), alert.wav (regenerate: node scripts/make-alert-sound.js)
 public/vendor/   signature_pad, socket.io client (served locally, regenerated on install)
-electron/        desktop app (main.js: tray, windows, IPC; server-host.js runs server.js inside the app; settings.js; security.js; power.js; network.js and qr.js: the iPad address and QR code; backups.js; migrate-data.js; ui/: setup, Settings, connect and error pages; assets/: icons, regenerate with node scripts/make-icons.js)
+electron/        desktop app (main.js: tray, windows, IPC; server-host.js runs server.js inside the app; settings.js; security.js; power.js; network.js and qr.js: the iPad address and QR code; backups.js; migrate-data.js; window-state.js: the pharmacy window's size and place; ui/: setup, Settings, connect and error pages; assets/: icons, regenerate with node scripts/make-icons.js)
 build/           installer.nsh (installer firewall rule)
 deploy/          Windows service install (the alternative to the desktop app): install.ps1, uninstall.ps1, backup.ps1, common.ps1, .env.example
 scripts/         check-config.js (used by install.ps1 and the desktop app's setup), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js, make-icons.js, check-package.js (after npm run dist)
@@ -224,18 +225,33 @@ duplicated.
     port, the address the iPad last connected through, and both PINs
     **encrypted with Electron safeStorage / Windows DPAPI**.
   - `%LOCALAPPDATA%\e-Prescription\`: `data\` (database, handwriting images,
-    session-secret), `logs\app.log` (rotated at 5 MB) and
-    `backup-state.json`. Local, not roaming, because a roaming profile can
+    session-secret), `logs\app.log` (rotated at 5 MB), `backup-state.json`
+    and `window-state.json`. Local, not roaming, because a roaming profile can
     copy a live SQLite database at sign-out. A `data\` folder left in
     `%APPDATA%` by an earlier version is moved once at startup, before the
     server opens it (`electron/migrate-data.js`: copy, compare every file's
     size and SHA-256, rename into place, and only then remove the old
-    folder; on any failure the old folder stays as it was).
+    folder; on any failure the old folder stays as it was, and the app does
+    not start on the empty new folder: it shows the error window below).
 - **First run:** a setup window asks for both PINs (each twice, hidden), the
   clinic name and the archive folder (suggests `My Drive\e-Prescription`
   when Google Drive's folder exists). It uses the same checks as
   `scripts/check-config.js` and `pinProblems`. Its last step opens the QR
-  code window.
+  code window. Setup appears **only** when there is no settings file at
+  all, never after a failed start, so the saved PINs are never replaced.
+- **When it cannot start** (the data folder cannot be moved, the settings
+  file cannot be read, the port is taken, the database cannot be opened, or
+  anything unexpected) the app shows an error window: what went wrong,
+  what is safe ("Your prescriptions are not lost: ...", with the folder they
+  are in), **Try again** (runs the whole start-up again) and **Quit**. Tray
+  Open and Settings show that window too. Tested in
+  `tests/electron/startup-errors.spec.js`.
+- **Pharmacy window** (`electron/window-state.js`): opens maximized, so the
+  status line at the bottom is never under the taskbar (a 1366x768 window
+  plus its title bar does not fit on a 1366x768 PC). Its size, place and
+  whether it was maximized are remembered between runs, but it is always
+  fitted inside the primary screen's work area: at start, when restored
+  from maximized, and when a monitor is unplugged or changed.
 - **Tray:** closing the window only hides it; the server keeps running. Tray
   menu: Open, Connect doctor's iPad, Settings, Back up now, Quit. Quit warns
   that the iPad cannot send until the app is started again, then shuts the
@@ -291,7 +307,9 @@ duplicated.
 - **Tests** (`tests/electron/`) set `E_PRESCRIPTION_USER_DATA`,
   `E_PRESCRIPTION_LOCAL_DATA`, `E_PRESCRIPTION_PORT` and
   `E_PRESCRIPTION_TEST=1` (test hooks: fake network adapters, a short QR
-  time-out), so they never touch the real `%APPDATA%` or `%LOCALAPPDATA%`.
+  time-out, and `E_PRESCRIPTION_TEST_FAIL_MOVE=<file>`: the data-folder
+  move fails while that file exists), so they never touch the real
+  `%APPDATA%` or `%LOCALAPPDATA%`.
 
 ## Deployment as a Windows service (alternative)
 
@@ -302,7 +320,7 @@ Step-by-step guide for the clinic: [docs/INSTALL.md](docs/INSTALL.md).
   `node --env-file=.env server.js`, so `.env` is read on every start. No
   quotes around paths: inside double quotes Node turns `\n` into a line
   break.
-- **`deploy/install.ps1`** (admin, safe to run again): checks Node.js 22+ and
+- **`deploy/install.ps1`** (admin, safe to run again): checks Node.js 22.2+ and
   NSSM, creates `.env` and asks for the PINs (`-ChangePins` to change them),
   checks every setting through `scripts/check-config.js` (so it reads `.env`
   exactly as Node does), stops the service, runs `npm ci --omit=dev`,

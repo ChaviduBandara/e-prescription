@@ -72,3 +72,17 @@ test('the database refuses a second open session', (t) => {
     /UNIQUE/
   );
 });
+
+test('a damaged database file fails clearly and is not left open (it would stay locked on Windows)', (t) => {
+  const dir = makeTempDir();
+  t.after(() => removeDir(dir));
+  const file = path.join(dir, 'e-prescription.db');
+  require('fs').writeFileSync(file, 'this is not a database, as if the disk were damaged');
+  const close = t.mock.method(Database.prototype, 'close');
+  assert.throws(() => openDb(dir), /not a database/);
+  assert.equal(close.mock.callCount(), 1, 'the handle was closed');
+  // Repaired (here: replaced) and opened again: works.
+  require('fs').rmSync(file);
+  const db = openDb(dir);
+  db.close();
+});
