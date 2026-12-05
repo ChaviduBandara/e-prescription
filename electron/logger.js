@@ -9,8 +9,15 @@ const util = require('util');
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
+// Never throws: if the logs folder cannot be made, the app still starts and
+// logs to the console only (the error window still says what is wrong).
 function startLogFile(logsDir) {
-  fs.mkdirSync(logsDir, { recursive: true });
+  try {
+    fs.mkdirSync(logsDir, { recursive: true });
+  } catch (err) {
+    console.error(`Could not create the logs folder ${logsDir}: ${err.message}`);
+    return null;
+  }
   const file = path.join(logsDir, 'app.log');
 
   function write(level, args) {

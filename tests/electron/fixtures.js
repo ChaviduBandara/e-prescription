@@ -50,6 +50,29 @@ async function windowMatching(app, pattern, ms = 15_000) {
 }
 const PHARMACY_OR_ERROR = /\/pharmacy\/$|error\.html/;
 
+// The pharmacy window as the app sees it: outer bounds (title bar included),
+// content bounds, the bounds it returns to when not maximized, and state.
+const windowInfo = (app) =>
+  app.evaluate(() => {
+    const win = globalThis.__ePrescriptionTest.pharmacyWindow();
+    return {
+      bounds: win.getBounds(),
+      content: win.getContentBounds(),
+      normal: win.getNormalBounds(),
+      maximized: win.isMaximized(),
+      visible: win.isVisible()
+    };
+  });
+
+// The primary screen without the taskbar (or the macOS menu bar and Dock).
+const workArea = (app) => app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+
+const insideArea = (b, area) =>
+  b.x >= area.x && b.y >= area.y && b.x + b.width <= area.x + area.width && b.y + b.height <= area.y + area.height;
+
+// The URLs of every open window, e.g. to check that setup.html is not one.
+const windowUrls = (app) => app.windows().map((w) => w.url());
+
 // Clicks a tray menu item by id (open, connect, settings, quit) through the
 // app's test hooks (electron/main.js, only with E_PRESCRIPTION_TEST=1).
 const clickTray = (app, id) =>
@@ -142,4 +165,21 @@ async function loginCookie(base, role, pin) {
   return { status: res.status, cookie: setCookie && setCookie.split(';')[0] };
 }
 
-module.exports = { test, expect, PINS, APP_DIR, windowMatching, clickTray, stopApp, waitForExit, freePort, fillSetup, unlockScreen, loginCookie };
+module.exports = {
+  test,
+  expect,
+  PINS,
+  APP_DIR,
+  windowMatching,
+  clickTray,
+  stopApp,
+  waitForExit,
+  freePort,
+  fillSetup,
+  unlockScreen,
+  loginCookie,
+  windowInfo,
+  workArea,
+  insideArea,
+  windowUrls
+};

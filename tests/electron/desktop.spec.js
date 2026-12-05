@@ -8,8 +8,9 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { chromium } = require('@playwright/test');
 const { io } = require('socket.io-client');
-const { test, expect, PINS, APP_DIR, windowMatching, clickTray, waitForExit, fillSetup, unlockScreen, loginCookie } = require('./fixtures');
+const { test, expect, PINS, APP_DIR, windowMatching, clickTray, waitForExit, fillSetup, unlockScreen, loginCookie, windowInfo, workArea, insideArea } = require('./fixtures');
 const { start: startServer } = require('../../server');
+const { nodeVersionProblem } = require('../../src/node-version');
 
 const isVisible = (app) => app.evaluate(() => globalThis.__ePrescriptionTest.pharmacyWindow().isVisible());
 const isBlocking = (app) => app.evaluate(() => globalThis.__ePrescriptionTest.power.isBlocking());
@@ -74,11 +75,19 @@ test('the pharmacy screen runs in the app window, locked to this app', async ({ 
   const app = await desktop.launch();
   const pharmacy = await desktop.setUp(app);
   await expect(pharmacy).toHaveTitle('e-Prescription — Pharmacy');
-  expect(await pharmacy.evaluate(() => [innerWidth, innerHeight])).toEqual([1366, 768]);
+  // Maximized, inside the screen's work area: the taskbar never covers the
+  // status line, whatever the screen size (e.g. a 1366x768 PC).
+  await expect.poll(() => windowInfo(app).then((w) => w.maximized)).toBe(true);
+  const area = await workArea(app);
+  expect(insideArea((await windowInfo(app)).content, area), JSON.stringify(area)).toBe(true);
   // The existing PIN screen, then the existing pharmacy screen.
   await unlockScreen(pharmacy, PINS.pharmacy);
   await expect(pharmacy.getByRole('button', { name: 'Start receiving' })).toBeVisible();
   await expect(pharmacy.locator('#health-line')).toContainText('database OK');
+  const line = await pharmacy.locator('#health-line').boundingBox();
+  expect(line.y + line.height).toBeLessThanOrEqual(await pharmacy.evaluate(() => innerHeight));
+  // Electron's own Node.js is new enough for the server (src/node-version.js).
+  expect(nodeVersionProblem(await app.evaluate(() => process.versions.node))).toBe(null);
 
   // No Node.js and no app API in the server's pages.
   expect(await pharmacy.evaluate(() => [typeof require, typeof process, typeof window.ePrescription])).toEqual([

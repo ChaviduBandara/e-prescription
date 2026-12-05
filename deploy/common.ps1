@@ -6,7 +6,9 @@ $AppRoot = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $AppRoot '.env'
 $ServiceName = 'e-prescription'
 $FirewallRuleName = 'e-Prescription-HTTP-In'
-$MinNodeMajor = 22
+# The oldest Node.js the server runs on (zlib.crc32 for the handwriting
+# checks). Keep in step with src/node-version.js and package.json "engines".
+$MinNodeVersion = [version]'22.2.0'
 
 function Write-Step {
     param([string]$Text)
@@ -48,17 +50,29 @@ function Invoke-Native {
     }
 }
 
+# Why a `node --version` answer (e.g. 'v22.1.0' or 'v22.12.0-nightly') is
+# too old, or $null if it is new enough. Compares the full version.
+function Get-NodeVersionProblem {
+    param([string]$Version)
+    $text = $Version.Trim().TrimStart('v').Split('-')[0].Split('+')[0]
+    $parsed = $null
+    if (-not [version]::TryParse($text, [ref]$parsed)) {
+        return "Node.js reported the version '$Version', which could not be read. Install Node.js $MinNodeVersion or newer (the current LTS) from https://nodejs.org."
+    }
+    if ($parsed -lt $MinNodeVersion) {
+        return "Node.js $Version is too old: e-Prescription needs $MinNodeVersion or newer. Install the current Node.js LTS from https://nodejs.org, then open a NEW PowerShell window and run this again."
+    }
+    return $null
+}
+
 # The full path of node.exe, after checking its version.
 function Get-NodePath {
     $command = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $command) {
-        Stop-WithError "Node.js is not installed (or not on PATH). Install Node.js $MinNodeMajor LTS from https://nodejs.org, then open a NEW PowerShell window and run this again."
+        Stop-WithError "Node.js is not installed (or not on PATH). Install Node.js $MinNodeVersion or newer (the current LTS) from https://nodejs.org, then open a NEW PowerShell window and run this again."
     }
-    $version = (& $command.Source --version).Trim()
-    $major = [int]($version.TrimStart('v').Split('.')[0])
-    if ($major -lt $MinNodeMajor) {
-        Stop-WithError "Node.js $version is too old. Install Node.js $MinNodeMajor LTS or newer from https://nodejs.org."
-    }
+    $problem = Get-NodeVersionProblem -Version (& $command.Source --version)
+    if ($problem) { Stop-WithError $problem }
     return $command.Source
 }
 

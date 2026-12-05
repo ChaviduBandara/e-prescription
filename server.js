@@ -1,6 +1,16 @@
 // Express + Socket.IO entry point.
 'use strict';
 
+// Checked before anything else loads, so an old Node.js stops with a clear
+// message instead of failing later on a handwritten prescription.
+if (require.main === module) {
+  const problem = require('./src/node-version').nodeVersionProblem();
+  if (problem) {
+    console.error(problem);
+    process.exit(1);
+  }
+}
+
 const http = require('http');
 const path = require('path');
 const express = require('express');
