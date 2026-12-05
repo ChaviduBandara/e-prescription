@@ -39,6 +39,19 @@ function initialBounds(saved, area) {
   return fitInside({ x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height }, area);
 }
 
+// The content size for one of the app's own windows (setup, Settings, QR,
+// error): what the page asks for, but never taller or wider than the work
+// area, leaving room for the title bar. Setup (820 px) and Settings (920 px)
+// are taller than a 1366x768 PC's screen above the taskbar; a smaller
+// window scrolls instead of putting the Save button off screen.
+const TITLE_BAR_ROOM = 48;
+function fitUiWindow({ width, height }, area) {
+  return {
+    width: Math.min(width, area.width),
+    height: Math.max(200, Math.min(height, area.height - TITLE_BAR_ROOM))
+  };
+}
+
 // -> { bounds | null, maximized }. No file, or a damaged one: maximized.
 function loadWindowState(file) {
   try {
@@ -68,4 +81,4 @@ function saveWindowState(file, { bounds, maximized }) {
   }
 }
 
-module.exports = { fitInside, initialBounds, loadWindowState, saveWindowState, DEFAULT_SIZE, MIN_SIZE };
+module.exports = { fitInside, initialBounds, fitUiWindow, loadWindowState, saveWindowState, DEFAULT_SIZE, MIN_SIZE, TITLE_BAR_ROOM };

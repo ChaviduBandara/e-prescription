@@ -4,6 +4,7 @@
   "productName": "e-Prescription",
   "private": true,
   "description": "Local-network e-prescription handoff for a single channeling center.",
+  "author": "CIIGUS Software",
   "main": "electron/main.js",
   "engines": {
     "node": ">=22.2"

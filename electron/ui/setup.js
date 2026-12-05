@@ -111,5 +111,6 @@ function startSettings() {
 }
 
 const state = await api.getState();
+$('app-version').textContent = `e-Prescription ${state.version}`;
 if (mode === 'setup') startSetup(state);
 else startSettings();

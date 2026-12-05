@@ -37,6 +37,7 @@ or server process is left behind. Use the `doctor` (1024x1366, touch) and
 | `npm test` | Unit + integration tests (`node:test`) |
 | `npm run test:e2e` | End-to-end tests (Playwright, Chromium + WebKit) and the desktop app tests (Playwright `electron` project) |
 | `npm run test:all` | Everything — must pass before any phase is done |
+| `node scripts/walkthrough.js` | Screenshots of one full clinic session (desktop app, iPad-sized doctor screen, 1366x768 pharmacy) into `docs/screenshots/`, with made-up data |
 
 ## Configuration
 
@@ -66,8 +67,8 @@ public/vendor/   signature_pad, socket.io client (served locally, regenerated on
 electron/        desktop app (main.js: tray, windows, IPC; server-host.js runs server.js inside the app; settings.js; security.js; power.js; network.js and qr.js: the iPad address and QR code; backups.js; migrate-data.js; window-state.js: the pharmacy window's size and place; ui/: setup, Settings, connect and error pages; assets/: icons, regenerate with node scripts/make-icons.js)
 build/           installer.nsh (installer firewall rule)
 deploy/          Windows service install (the alternative to the desktop app): install.ps1, uninstall.ps1, backup.ps1, common.ps1, .env.example
-scripts/         check-config.js (used by install.ps1 and the desktop app's setup), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js, make-icons.js, check-package.js (after npm run dist)
-docs/            SPEC.md (requirements), INSTALL.md (installation guide)
+scripts/         check-config.js (used by install.ps1 and the desktop app's setup), backup.js (used by backup.ps1), copy-vendor.js, make-alert-sound.js, make-icons.js, check-package.js (after npm run dist), walkthrough.js (docs/screenshots)
+docs/            SPEC.md (requirements), INSTALL.md (installation guide), HANDOVER.md (for the clinic staff), RELEASE-NOTES.md, screenshots/
 tests/server-process.js  runs `node server.js` as a separate process, to kill it hard and restart it
 tests/e2e/web-server.js, global-teardown.js  the e2e run's server, and its clean-up
 tests/unit/      node:test
@@ -296,9 +297,13 @@ duplicated.
 - **Installer:** `npm run dist` builds `dist\e-Prescription-Setup-<version>.exe`
   (electron-builder, NSIS, x64), then `scripts/check-package.js` checks the
   package holds exactly the production dependencies (no dev tools), the
-  app's files, fonts, vendor libraries and alert sound, and the native
-  SQLite module. better-sqlite3 needs no rebuild for Electron: its prebuilt
-  binary uses Node-API, which works in both Node and Electron. The
+  app's files, fonts (regular and bold), vendor libraries and alert sound,
+  that the native SQLite module is a 64-bit Windows Node-API DLL, and that
+  the app and installer carry the `package.json` version and author
+  (Windows shows them in Properties). better-sqlite3 needs no rebuild for
+  Electron: its prebuilt binary uses Node-API, which works in both Node and
+  Electron, and its npm package ships `prebuilds/win32-x64.node`, so the
+  installer can also be built on a Mac (no Wine needed). The
   installer runs as administrator to add the firewall rule `e-Prescription`
   (the app's exe, TCP 3000, **Private** profile only;
   `build/installer.nsh`); the uninstaller removes it and never deletes the

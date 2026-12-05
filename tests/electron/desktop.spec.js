@@ -11,6 +11,7 @@ const { io } = require('socket.io-client');
 const { test, expect, PINS, APP_DIR, windowMatching, clickTray, waitForExit, fillSetup, unlockScreen, loginCookie, windowInfo, workArea, insideArea } = require('./fixtures');
 const { start: startServer } = require('../../server');
 const { nodeVersionProblem } = require('../../src/node-version');
+const { version } = require('../../package.json');
 
 const isVisible = (app) => app.evaluate(() => globalThis.__ePrescriptionTest.pharmacyWindow().isVisible());
 const isBlocking = (app) => app.evaluate(() => globalThis.__ePrescriptionTest.power.isBlocking());
@@ -86,6 +87,8 @@ test('the pharmacy screen runs in the app window, locked to this app', async ({ 
   await expect(pharmacy.locator('#health-line')).toContainText('database OK');
   const line = await pharmacy.locator('#health-line').boundingBox();
   expect(line.y + line.height).toBeLessThanOrEqual(await pharmacy.evaluate(() => innerHeight));
+  // The version the app and /health show is package.json's (1.0.0 for the trial).
+  expect((await (await fetch(`${desktop.base}/health`)).json()).version).toBe(version);
   // Electron's own Node.js is new enough for the server (src/node-version.js).
   expect(nodeVersionProblem(await app.evaluate(() => process.versions.node))).toBe(null);
 
@@ -191,6 +194,7 @@ test('a port used by another program: a clear message, no server, Try again work
   const app = await desktop.launch();
   const errorWindow = await desktop.setUp(app);
   await expect(errorWindow.locator('#error-text')).toContainText(`Port ${desktop.port} is already used by another program`);
+  await expect(errorWindow.locator('#app-version')).toHaveText(`e-Prescription ${version}`);
   expect(fs.existsSync(path.join(desktop.dataDir, 'e-prescription.db')), 'no database opened').toBe(false);
 
   await new Promise((resolve) => blocker.close(resolve));
@@ -237,6 +241,14 @@ test('Settings needs the pharmacy PIN; a new doctor PIN logs every screen out', 
   await expect(settings.locator('#settings-archive-dir')).toHaveValue(desktop.archiveDir);
   // PINs are never shown back.
   await expect(settings.locator('#settings-doctor-pin')).toHaveValue('');
+  await expect(settings.locator('#app-version')).toHaveText(`e-Prescription ${version}`);
+  // The window fits above the taskbar (on a 1366x768 PC too); Save is
+  // reached by scrolling, never off screen.
+  const area = await workArea(app);
+  const settingsBounds = await app.evaluate(() => globalThis.__ePrescriptionTest.uiWindow('settings').getBounds());
+  expect(insideArea(settingsBounds, area), `${JSON.stringify(settingsBounds)} in ${JSON.stringify(area)}`).toBe(true);
+  await settings.locator('#settings-save').scrollIntoViewIfNeeded();
+  await expect(settings.locator('#settings-save')).toBeInViewport();
 
   await settings.locator('#settings-doctor-pin').fill('9753');
   await settings.locator('#settings-doctor-pin-again').fill('9752');

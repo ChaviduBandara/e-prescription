@@ -43,16 +43,10 @@ async function wifiSwitch(doctor) {
 
 const stored = (doctor) => doctor.evaluate((key) => sessionStorage.getItem(key), WAITING_KEY);
 
-test('a send held up until its session has ended is refused and stays filled in for the next session', async ({ doctor, pharmacy }, testInfo) => {
-  const ref = fakeRef(testInfo);
-  await doctor.addInitScript(exposeSocket);
-  await openPharmacy(pharmacy);
-  await openDoctor(doctor);
-  await ensureSession(doctor);
-
-  // The next prescription:new is held on the tablet (like a slow network)
-  // until the test lets it go. Other events pass through.
-  await doctor.evaluate(() => {
+// The next prescription:new is held on the tablet (like a slow network)
+// until the test calls window.__release(). Other events pass through.
+function holdNextSend(doctor) {
+  return doctor.evaluate(() => {
     const socket = window.__socket;
     const timeout = socket.timeout;
     let held = false;
@@ -67,6 +61,15 @@ test('a send held up until its session has ended is refused and stays filled in 
       };
     };
   });
+}
+
+test('a send held up until its session has ended is refused and stays filled in for the next session', async ({ doctor, pharmacy }, testInfo) => {
+  const ref = fakeRef(testInfo);
+  await doctor.addInitScript(exposeSocket);
+  await openPharmacy(pharmacy);
+  await openDoctor(doctor);
+  await ensureSession(doctor);
+  await holdNextSend(doctor);
   await fillTyped(doctor, ref);
   await doctor.getByRole('button', { name: 'Send' }).tap();
   await expect(doctor.getByRole('button', { name: 'Sending…' })).toBeDisabled();
@@ -94,6 +97,40 @@ test('a send held up until its session has ended is refused and stays filled in 
   await expect(doctor.locator('#send-status')).toHaveText(SENT_RE(ref));
   await expect(pharmacy.locator('#queue .rx-card__patient', { hasText: ref })).toHaveCount(1);
   await expect(doctor.getByLabel('Patient ID or token')).toHaveValue('');
+});
+
+// Phase 9 review: Start Session tapped while the send is STILL waiting (the
+// reply comes only after the new session has opened). The form must not be
+// cleared under the waiting send: when it is refused, it is still there.
+test('Start Session while a send still waits never clears it; when refused it is still filled in', async ({ doctor, pharmacy }, testInfo) => {
+  const ref = fakeRef(testInfo);
+  await doctor.addInitScript(exposeSocket);
+  await openPharmacy(pharmacy);
+  await openDoctor(doctor);
+  await ensureSession(doctor);
+  await holdNextSend(doctor);
+  await fillTyped(doctor, ref);
+  await doctor.getByRole('button', { name: 'Send' }).tap();
+  await expect(doctor.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+
+  await endSessionFromPharmacy(pharmacy);
+  await expect(doctor.locator('#no-session')).toBeVisible();
+  // The doctor starts the next session before the held send has an answer.
+  await doctor.getByRole('button', { name: 'Start Session' }).tap();
+  await expect(doctor.locator('#session')).toBeVisible();
+  await expect(doctor.getByLabel('Patient ID or token')).toHaveValue(ref);
+
+  // Now the old send arrives and is refused: everything is still there.
+  await doctor.evaluate(() => window.__release());
+  await expect(doctor.locator('#send-status')).toHaveText(SESSION_ENDED);
+  await expect(doctor.getByLabel('Patient ID or token')).toHaveValue(ref);
+  await expect(doctor.getByLabel('Medicine, line 1')).toHaveValue('Test Medicine 10mg');
+  await expect(doctor.getByLabel('Instructions, line 1')).toHaveValue('Twice daily');
+  await expect(pharmacy.getByText(ref)).toHaveCount(0);
+
+  await doctor.getByRole('button', { name: 'Send' }).tap();
+  await expect(doctor.locator('#send-status')).toHaveText(SENT_RE(ref));
+  await expect(pharmacy.locator('#queue .rx-card__patient', { hasText: ref })).toHaveCount(1);
 });
 
 test('a typed send waiting offline survives a reload and is sent once', async ({ doctor, pharmacy }, testInfo) => {

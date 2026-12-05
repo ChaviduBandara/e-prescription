@@ -125,12 +125,19 @@ const test = base.test.extend({
         return app;
       },
       // Fills in first-run setup; resolves with the pharmacy window (or the
-      // error window if the server could not start).
+      // error window if the server could not start) once it is on screen.
+      // The page loads before the app shows the window ('ready-to-show'), so
+      // a test that hid or closed it any earlier would have the app show it
+      // again a moment later (a flaky failure seen under heavy CPU load).
       async setUp(app, { doctor = PINS.doctor, pharmacy = PINS.pharmacy } = {}) {
         const setup = await app.firstWindow();
         await fillSetup(setup, { doctor, pharmacy, archiveDir: desktop.archiveDir });
         await setup.locator('#setup-save').click();
-        return windowMatching(app, PHARMACY_OR_ERROR);
+        const page = await windowMatching(app, PHARMACY_OR_ERROR);
+        if (/\/pharmacy\/$/.test(page.url())) {
+          await expect.poll(() => app.evaluate(() => globalThis.__ePrescriptionTest.pharmacyWindow().isVisible())).toBe(true);
+        }
+        return page;
       }
     };
 

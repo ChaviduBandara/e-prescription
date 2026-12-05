@@ -3,7 +3,8 @@
 const api = window.ePrescription;
 const $ = (id) => document.getElementById(id);
 
-const { error } = await api.getState();
+const { error, version } = await api.getState();
+$('app-version').textContent = `e-Prescription ${version}`;
 $('error-text').textContent = error ? error.message : 'e-Prescription is not running.';
 if (error && error.safe) $('error-safe').textContent = error.safe;
 $('error-retry').addEventListener('click', () => {
